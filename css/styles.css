@@ -1824,6 +1824,17 @@ button.sheet-pill-btn.pill-soporte-adriel,
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95), 0 0 2px #000 !important; 
 }
 .pill-soporte-fabricio { background: #9ccc65 !important; color: #ffffff !important; font-weight: bold; border-color: transparent !important; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95), 0 0 2px #000; }
+.pill-soporte-yulixa,
+.sheet-pill-btn.pill-soporte-yulixa,
+button.sheet-pill-btn.pill-soporte-yulixa,
+.sheet-dropdown-item.pill-soporte-yulixa {
+  background: #ce93d8 !important;
+  background-color: #ce93d8 !important;
+  color: #ffffff !important;
+  font-weight: bold !important;
+  border-color: transparent !important;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95), 0 0 2px #000 !important;
+}
 .pill-soporte-enoc { background: #fbc02d !important; color: #ffffff !important; font-weight: bold; border-color: transparent !important; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95), 0 0 2px #000; }
 .pill-soporte-antuan { background: #e91e63 !important; color: #ffffff !important; font-weight: bold; border-color: transparent !important; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95), 0 0 2px #000; }
 
@@ -1873,6 +1884,7 @@ button.sheet-pill-btn.pill-soporte-adriel,
 .sheet-select option.pill-soporte-maria,
 .sheet-select option.pill-soporte-adriel { background: #f8bbd0 !important; color: #880e4f !important; }
 .sheet-select option.pill-soporte-fabricio { background: #9ccc65 !important; color: #1a3300 !important; }
+.sheet-select option.pill-soporte-yulixa { background: #ce93d8 !important; color: #4a148c !important; }
 .sheet-select option.pill-soporte-enoc { background: #fbc02d !important; color: #202124 !important; }
 .sheet-select option.pill-soporte-antuan { background: #e91e63 !important; color: #ffffff !important; }
 

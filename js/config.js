@@ -157,6 +157,7 @@ const OPCIONES_SOPORTE = [
   { valor: "", texto: "", clase: "pill-soporte-empty" },
   { valor: "María", texto: "María", clase: "pill-soporte-maria" },
   { valor: "Fabricio", texto: "Fabricio", clase: "pill-soporte-fabricio" },
+  { valor: "Yulixa", texto: "Yulixa", clase: "pill-soporte-yulixa" },
   { valor: "Enoc", texto: "Enoc", clase: "pill-soporte-enoc" },
   { valor: "Antuan", texto: "Antuan", clase: "pill-soporte-antuan" }
 ];

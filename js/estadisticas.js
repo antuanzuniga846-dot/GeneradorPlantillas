@@ -10,6 +10,7 @@ const COLORES_SOPORTE_MAP = {
   "maría": { bg: "rgba(248, 187, 208, 0.85)", border: "#f8bbd0", text: "#880e4f" },
   "maria": { bg: "rgba(248, 187, 208, 0.85)", border: "#f8bbd0", text: "#880e4f" },
   "fabricio": { bg: "rgba(156, 204, 101, 0.85)", border: "#9ccc65", text: "#1a3300" },
+  "yulixa": { bg: "rgba(206, 147, 216, 0.85)", border: "#ce93d8", text: "#4a148c" },
   "enoc": { bg: "rgba(251, 192, 45, 0.85)", border: "#fbc02d", text: "#202124" },
   "antuan": { bg: "rgba(233, 30, 99, 0.85)", border: "#e91e63", text: "#ffffff" },
   "jorshan": { bg: "rgba(171, 71, 188, 0.85)", border: "#ab47bc", text: "#ffffff" },
@@ -179,7 +180,7 @@ async function actualizarEstadisticasYTablaDinamica(forzarRecarga = false) {
   renderizarGraficaSoporte(conteoSoporte, totalLimpiezasSoporte);
 
   // 4. Preparar datos para Tabla Dinámica
-  const soportesEstandar = ["María", "Fabricio", "Enoc", "Antuan"];
+  const soportesEstandar = ["María", "Fabricio", "Yulixa", "Enoc", "Antuan"];
   const todosSoportesSet = new Set([...soportesEstandar, ...Object.keys(conteoSoporte), ...soportesNoProcedeSet]);
   const columnasSoporte = Array.from(todosSoportesSet).filter(s => Boolean(s) && !esSoporteExcluidoStats(s));
 
