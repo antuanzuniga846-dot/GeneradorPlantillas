@@ -31,7 +31,19 @@ const PALETA_FALLBACK_STATS = [
   { bg: "rgba(255, 87, 34, 0.85)", border: "#ff5722" }
 ];
 
+function hexARgbaSoporte(hex, alpha = 0.85) {
+  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(String(hex || "").trim());
+  if (!m) return `rgba(144, 164, 174, ${alpha})`;
+  return `rgba(${parseInt(m[1], 16)}, ${parseInt(m[2], 16)}, ${parseInt(m[3], 16)}, ${alpha})`;
+}
+
 function obtenerColorSoporteStats(nombreSoporte, idx = 0) {
+  if (typeof obtenerColorSoporte === "function") {
+    const colorCfg = obtenerColorSoporte(nombreSoporte);
+    if (colorCfg) {
+      return { bg: hexARgbaSoporte(colorCfg, 0.85), border: colorCfg, text: "#ffffff" };
+    }
+  }
   const norm = (nombreSoporte || "").toLowerCase().trim();
   if (COLORES_SOPORTE_MAP[norm]) {
     return COLORES_SOPORTE_MAP[norm];
@@ -180,7 +192,9 @@ async function actualizarEstadisticasYTablaDinamica(forzarRecarga = false) {
   renderizarGraficaSoporte(conteoSoporte, totalLimpiezasSoporte);
 
   // 4. Preparar datos para Tabla Dinámica
-  const soportesEstandar = ["María", "Fabricio", "Yulixa", "Enoc", "Antuan"];
+  const soportesEstandar = (typeof listaSoporteConfig !== "undefined" && Array.isArray(listaSoporteConfig) && listaSoporteConfig.length > 0)
+    ? listaSoporteConfig.map(s => s.nombre)
+    : ["María", "Fabricio", "Yulixa", "Enoc", "Antuan"];
   const todosSoportesSet = new Set([...soportesEstandar, ...Object.keys(conteoSoporte), ...soportesNoProcedeSet]);
   const columnasSoporte = Array.from(todosSoportesSet).filter(s => Boolean(s) && !esSoporteExcluidoStats(s));
 

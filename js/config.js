@@ -105,6 +105,7 @@ const STORAGE_KEY_USERS = "dbUsuariosBuro_v5";
 const STORAGE_KEY_SHEET = "registroLimpiezasSheet_v5";
 const STORAGE_KEY_USERS_V6 = "dbUsuariosBuro_v6";
 const STORAGE_KEY_HISTORIAL_PLANTILLAS = "historialPlantillasBuro_v1";
+const STORAGE_KEY_SOPORTE_CONFIG = "configSoporteBuro_v1";
 
 // Base de datos de usuarios local inicial / de respaldo (28 agentes + soporte)
 const USUARIOS_INICIALES = [
@@ -151,16 +152,160 @@ const USUARIOS_INICIALES = [
 ];
 
 // ==========================================
-// DROPDOWNS: SOPORTE, CATEGORÍA Y MOTIVO
+// DROPDOWNS: SOPORTE (DINÁMICO), CATEGORÍA Y MOTIVO
 // ==========================================
-const OPCIONES_SOPORTE = [
-  { valor: "", texto: "", clase: "pill-soporte-empty" },
-  { valor: "María", texto: "María", clase: "pill-soporte-maria" },
-  { valor: "Fabricio", texto: "Fabricio", clase: "pill-soporte-fabricio" },
-  { valor: "Yulixa", texto: "Yulixa", clase: "pill-soporte-yulixa" },
-  { valor: "Enoc", texto: "Enoc", clase: "pill-soporte-enoc" },
-  { valor: "Antuan", texto: "Antuan", clase: "pill-soporte-antuan" }
+const SOPORTE_DEFAULT = [
+  { nombre: "María", color: "#f8bbd0" },
+  { nombre: "Fabricio", color: "#9ccc65" },
+  { nombre: "Yulixa", color: "#ce93d8" },
+  { nombre: "Enoc", color: "#fbc02d" },
+  { nombre: "Antuan", color: "#e91e63" }
 ];
+
+const PALETA_COLORES_SOPORTE = [
+  { nombre: "Rosa pastel", hex: "#f8bbd0" },
+  { nombre: "Verde pastel", hex: "#9ccc65" },
+  { nombre: "Morado claro", hex: "#ce93d8" },
+  { nombre: "Amarillo", hex: "#fbc02d" },
+  { nombre: "Magenta", hex: "#e91e63" },
+  { nombre: "Azul cielo", hex: "#64b5f6" },
+  { nombre: "Turquesa", hex: "#4db6ac" },
+  { nombre: "Naranja pastel", hex: "#ffb74d" },
+  { nombre: "Lila suave", hex: "#b39ddb" },
+  { nombre: "Coral", hex: "#ff8a65" },
+  { nombre: "Rojo suave", hex: "#e57373" },
+  { nombre: "Gris azulado", hex: "#90a4ae" }
+];
+
+let listaSoporteConfig = (() => {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_SOPORTE_CONFIG);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        const limpios = parsed
+          .filter(x => x && typeof x.nombre === "string" && x.nombre.trim())
+          .map(x => ({
+            nombre: x.nombre.trim(),
+            color: /^#[0-9a-fA-F]{6}$/.test(String(x.color || "").trim()) ? x.color.trim() : "#90a4ae"
+          }));
+        if (limpios.length > 0) return limpios;
+      }
+    }
+  } catch (e) {}
+  return SOPORTE_DEFAULT.map(x => ({ ...x }));
+})();
+
+function generarSlugClaseSoporte(nombre) {
+  const slug = String(nombre || "")
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+  return slug ? `pill-soporte-${slug}` : "pill-soporte-empty";
+}
+
+const OPCIONES_SOPORTE = [];
+
+function obtenerColorSoporte(val) {
+  const v = String(val || "").trim().toLowerCase();
+  if (!v) return "";
+  const esMariaAlias = (v === "maría" || v === "maria" || v === "adriel");
+  const encontrado = listaSoporteConfig.find(s => {
+    const n = s.nombre.trim().toLowerCase();
+    return n === v || (esMariaAlias && (n === "maría" || n === "maria"));
+  });
+  if (encontrado) return encontrado.color;
+  const def = SOPORTE_DEFAULT.find(s => {
+    const n = s.nombre.trim().toLowerCase();
+    return n === v || (esMariaAlias && (n === "maría" || n === "maria"));
+  });
+  return def ? def.color : "";
+}
+
+function obtenerEstiloInlineSoporte(val) {
+  const color = obtenerColorSoporte(val);
+  if (!color) return "";
+  return `background: ${color} !important; background-color: ${color} !important; color: #ffffff !important; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95), 0 0 2px #000 !important; border-color: transparent !important;`;
+}
+
+function reconstruirOpcionesSoporte() {
+  OPCIONES_SOPORTE.length = 0;
+  OPCIONES_SOPORTE.push({ valor: "", texto: "", clase: "pill-soporte-empty" });
+  listaSoporteConfig.forEach(s => {
+    OPCIONES_SOPORTE.push({
+      valor: s.nombre,
+      texto: s.nombre,
+      clase: generarSlugClaseSoporte(s.nombre),
+      color: s.color
+    });
+  });
+
+  if (typeof document !== "undefined" && document.head) {
+    let styleEl = document.getElementById("dynamicSoporteStyles");
+    if (!styleEl) {
+      styleEl = document.createElement("style");
+      styleEl.id = "dynamicSoporteStyles";
+      document.head.appendChild(styleEl);
+    }
+    const itemsCss = [];
+    const generarRegla = (clase, color) => `
+      .${clase},
+      .sheet-pill-btn.${clase},
+      button.sheet-pill-btn.${clase},
+      .sheet-dropdown-item.${clase},
+      .sheet-select option.${clase} {
+        background: ${color} !important;
+        background-color: ${color} !important;
+        color: #ffffff !important;
+        font-weight: bold !important;
+        border-color: transparent !important;
+        text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95), 0 0 2px #000 !important;
+      }`;
+
+    listaSoporteConfig.forEach(s => {
+      itemsCss.push(generarRegla(generarSlugClaseSoporte(s.nombre), s.color));
+    });
+    const mariaColor = obtenerColorSoporte("María") || "#f8bbd0";
+    itemsCss.push(generarRegla("pill-soporte-adriel", mariaColor));
+    styleEl.textContent = itemsCss.join("\n");
+  }
+}
+
+function aplicarConfigSoporteRemota(jsonStr) {
+  try {
+    const parsed = typeof jsonStr === "string" ? JSON.parse(jsonStr) : jsonStr;
+    if (!Array.isArray(parsed) || parsed.length === 0) return false;
+    const limpios = parsed
+      .filter(x => x && typeof x.nombre === "string" && x.nombre.trim())
+      .map(x => ({
+        nombre: x.nombre.trim(),
+        color: /^#[0-9a-fA-F]{6}$/.test(String(x.color || "").trim()) ? x.color.trim() : "#90a4ae"
+      }));
+    if (limpios.length === 0) return false;
+
+    const prevJson = JSON.stringify(listaSoporteConfig);
+    const nextJson = JSON.stringify(limpios);
+    if (prevJson === nextJson) return false;
+
+    listaSoporteConfig = limpios;
+    try { localStorage.setItem(STORAGE_KEY_SOPORTE_CONFIG, nextJson); } catch (e) {}
+    reconstruirOpcionesSoporte();
+
+    if (typeof renderizarTablaSheet === "function") renderizarTablaSheet(false);
+    if (typeof vistaActual !== "undefined" && vistaActual === "estadisticas" && typeof actualizarEstadisticasYTablaDinamica === "function") {
+      actualizarEstadisticasYTablaDinamica();
+    }
+    return true;
+  } catch (e) {
+    console.warn("Error aplicando configuración remota de Soporte:", e);
+    return false;
+  }
+}
+
+reconstruirOpcionesSoporte();
 
 const OPCIONES_CATEGORIA = [
   { valor: "", texto: "", clase: "pill-cat-empty" },
@@ -193,9 +338,11 @@ const OPCIONES_MOTIVO = [
 
 function obtenerClaseSoporte(val) {
   const v = (val || "").trim().toLowerCase();
+  if (!v) return "pill-soporte-empty";
   if (v === "maría" || v === "maria" || v === "adriel") return "pill-soporte-maria";
   const m = OPCIONES_SOPORTE.find(o => o.valor.toLowerCase() === v);
-  return m ? m.clase : "pill-soporte-empty";
+  if (m) return m.clase;
+  return generarSlugClaseSoporte(val);
 }
 
 function obtenerClaseCategoria(val) {

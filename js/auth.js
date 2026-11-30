@@ -35,14 +35,20 @@ async function cargarUsuariosDesdeSupabase() {
   try {
     const { data, error } = await supabaseClient.from("usuarios_permisos").select("*");
     if (!error && data && data.length > 0) {
-      listaUsuarios = data.map(u => ({
-        id: u.id,
-        usuario: (u.usuario || u.nombre).trim().toLowerCase(),
-        nombre: u.nombre || u.usuario,
-        password: u.password || "123456",
-        rol: u.rol || "solicitante",
-        activo: u.activo !== false
-      }));
+      const cfgRow = data.find(u => u.usuario === "__config_soporte__");
+      if (cfgRow && cfgRow.nombre && typeof aplicarConfigSoporteRemota === "function") {
+        aplicarConfigSoporteRemota(cfgRow.nombre);
+      }
+      listaUsuarios = data
+        .filter(u => u.usuario !== "__config_soporte__")
+        .map(u => ({
+          id: u.id,
+          usuario: (u.usuario || u.nombre).trim().toLowerCase(),
+          nombre: u.nombre || u.usuario,
+          password: u.password || "123456",
+          rol: u.rol || "solicitante",
+          activo: u.activo !== false
+        }));
       guardarAuthLocalSeguro(STORAGE_KEY_USERS, listaUsuarios);
       
       // Refrescar permisos de la sesión activa
@@ -207,6 +213,8 @@ function actualizarUIUsuario() {
   const lblRol = document.getElementById("lblRolActual");
   const btnAdmin = document.getElementById("btnAdminUsuarios");
   const sidebarBtnAdmin = document.getElementById("sidebarBtnAdmin");
+  const sidebarBtnConfigSoporte = document.getElementById("sidebarBtnConfigSoporte");
+  const btnHojaConfigSoporte = document.getElementById("btnHojaConfigSoporte");
   const btnLogoutTop = document.getElementById("btnCerrarSesionTop");
   const btnLogoutSidebar = document.getElementById("sidebarBtnLogout") || document.querySelector(".btn-sidebar-logout");
 
@@ -219,6 +227,8 @@ function actualizarUIUsuario() {
     }
     if (btnAdmin) btnAdmin.style.display = "none";
     if (sidebarBtnAdmin) sidebarBtnAdmin.style.display = "none";
+    if (sidebarBtnConfigSoporte) sidebarBtnConfigSoporte.style.display = "none";
+    if (btnHojaConfigSoporte) btnHojaConfigSoporte.style.display = "none";
     if (btnLogoutTop) btnLogoutTop.style.display = "none";
     if (btnLogoutSidebar) btnLogoutSidebar.style.display = "none";
   } else {
@@ -233,6 +243,8 @@ function actualizarUIUsuario() {
       }
       if (btnAdmin) btnAdmin.style.display = "inline-block";
       if (sidebarBtnAdmin) sidebarBtnAdmin.style.display = "flex";
+      if (sidebarBtnConfigSoporte) sidebarBtnConfigSoporte.style.display = "flex";
+      if (btnHojaConfigSoporte) btnHojaConfigSoporte.style.display = "inline-flex";
     } else {
       if (lblRol) {
         lblRol.textContent = "Solicitante";
@@ -240,6 +252,8 @@ function actualizarUIUsuario() {
       }
       if (btnAdmin) btnAdmin.style.display = "none";
       if (sidebarBtnAdmin) sidebarBtnAdmin.style.display = "none";
+      if (sidebarBtnConfigSoporte) sidebarBtnConfigSoporte.style.display = "none";
+      if (btnHojaConfigSoporte) btnHojaConfigSoporte.style.display = "none";
     }
   }
   renderizarTablaSheet();

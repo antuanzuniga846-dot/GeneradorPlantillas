@@ -397,6 +397,15 @@ function suscribirRealtimeSupabase() {
           }
         }
       )
+      .on(
+        "broadcast",
+        { event: "soporte_config_sync" },
+        ({ payload }) => {
+          if (payload && payload.lista && typeof aplicarConfigSoporteRemota === "function") {
+            aplicarConfigSoporteRemota(payload.lista);
+          }
+        }
+      )
       .subscribe((status, err) => {
         console.log("📡 Estado conexión Realtime Supabase:", status);
         if (status === "SUBSCRIBED") {
@@ -1254,9 +1263,8 @@ function renderizarPillBoton(rowId, campo, valor, puedeEditar) {
   if (campo === "soporte") {
     clasePill = obtenerClaseSoporte(valor);
     minWidth = "125px";
-    const vLower = (valor || "").trim().toLowerCase();
-    if (vLower === "maría" || vLower === "maria" || vLower === "adriel") {
-      estiloExtra = "background: #f8bbd0 !important; background-color: #f8bbd0 !important; color: #ffffff !important; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95), 0 0 2px #000 !important; border-color: transparent !important;";
+    if (valor && typeof obtenerEstiloInlineSoporte === "function") {
+      estiloExtra = obtenerEstiloInlineSoporte(valor);
     }
   } else if (campo === "categoria") {
     clasePill = obtenerClaseCategoria(valor);
@@ -1316,11 +1324,9 @@ function toggleCustomDropdown(btnElem, rowId, campo) {
     const claseOpt = esVacio ? "pill-opt-empty" : op.clase;
 
     let estiloOptExtra = "";
-    if (campo === "soporte" && op.valor) {
-      const vOpt = op.valor.trim().toLowerCase();
-      if (vOpt === "maría" || vOpt === "maria" || vOpt === "adriel") {
-        estiloOptExtra = 'style="background: #f8bbd0 !important; background-color: #f8bbd0 !important; color: #ffffff !important; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95), 0 0 2px #000 !important; border-color: transparent !important;"';
-      }
+    if (campo === "soporte" && op.valor && typeof obtenerEstiloInlineSoporte === "function") {
+      const inlineSop = obtenerEstiloInlineSoporte(op.valor);
+      if (inlineSop) estiloOptExtra = `style="${inlineSop}"`;
     }
 
     html += `
@@ -1780,12 +1786,8 @@ async function actualizarColumna(id, campo, valor, selectElem) {
       selectElem.setAttribute("data-valor", valor || "");
       const lbl = selectElem.querySelector(".sheet-pill-label");
       if (lbl) lbl.textContent = valor || "";
-      const vLower = (valor || "").trim().toLowerCase();
-      if (vLower === "maría" || vLower === "maria" || vLower === "adriel") {
-        selectElem.style.cssText = "min-width: 125px; background: #f8bbd0 !important; background-color: #f8bbd0 !important; color: #ffffff !important; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95), 0 0 2px #000 !important; border-color: transparent !important;";
-      } else {
-        selectElem.style.cssText = "min-width: 125px;";
-      }
+      const inlineSop = (valor && typeof obtenerEstiloInlineSoporte === "function") ? obtenerEstiloInlineSoporte(valor) : "";
+      selectElem.style.cssText = inlineSop ? `min-width: 125px; ${inlineSop}` : "min-width: 125px;";
       if (valor) {
         const tr = selectElem.closest("tr");
         if (tr) {
@@ -2089,4 +2091,269 @@ async function ejecutarDescargaCSV() {
 
 function exportarLimpiezasCSV() {
   abrirModalExportarCSV();
+}
+
+// ==========================================
+// GESTOR VISUAL DE SOPORTE Y PALETA DE COLORES
+// ==========================================
+let _soporteTempLista = [];
+let _nuevoSoporteColor = "#ce93d8";
+let _paletaFilaAbierta = -1;
+
+function abrirModalConfigSoporte() {
+  if (!esEditor()) {
+    notificar("error", "Acceso Restringido", "Solo administradores y editores pueden modificar los agentes de Soporte.");
+    return;
+  }
+  const modal = document.getElementById("modalConfigSoporte");
+  if (!modal) return;
+
+  _soporteTempLista = (Array.isArray(listaSoporteConfig) ? listaSoporteConfig : SOPORTE_DEFAULT).map(s => ({
+    nombre: s.nombre,
+    color: s.color
+  }));
+  _paletaFilaAbierta = -1;
+  _nuevoSoporteColor = "#ce93d8";
+
+  const inpNombre = document.getElementById("txtNuevoSoporteNombre");
+  const inpPicker = document.getElementById("colorNuevoSoportePicker");
+  if (inpNombre) inpNombre.value = "";
+  if (inpPicker) inpPicker.value = _nuevoSoporteColor;
+
+  renderizarPaletaNuevoSoporte();
+  actualizarPreviewNuevoSoporte();
+  renderizarListaSoporteAdminUI();
+  modal.style.display = "flex";
+}
+
+function cerrarModalConfigSoporte() {
+  const modal = document.getElementById("modalConfigSoporte");
+  if (modal) modal.style.display = "none";
+}
+
+function renderizarPaletaNuevoSoporte() {
+  const cont = document.getElementById("paletaNuevoSoporte");
+  if (!cont || typeof PALETA_COLORES_SOPORTE === "undefined") return;
+
+  cont.innerHTML = PALETA_COLORES_SOPORTE.map(c => {
+    const activo = c.hex.toLowerCase() === _nuevoSoporteColor.toLowerCase();
+    return `<button type="button" class="soporte-color-swatch ${activo ? 'active' : ''}" style="background: ${c.hex};" title="${c.nombre} (${c.hex})" onclick="seleccionarColorNuevoSoporte('${c.hex}')"></button>`;
+  }).join("");
+}
+
+function seleccionarColorNuevoSoporte(hex) {
+  if (!/^#[0-9a-fA-F]{6}$/.test(String(hex || "").trim())) return;
+  _nuevoSoporteColor = hex.trim();
+  const inpPicker = document.getElementById("colorNuevoSoportePicker");
+  if (inpPicker && inpPicker.value.toLowerCase() !== _nuevoSoporteColor.toLowerCase()) {
+    inpPicker.value = _nuevoSoporteColor;
+  }
+  renderizarPaletaNuevoSoporte();
+  actualizarPreviewNuevoSoporte();
+}
+
+function actualizarPreviewNuevoSoporte() {
+  const preview = document.getElementById("previewNuevoSoportePill");
+  const inpNombre = document.getElementById("txtNuevoSoporteNombre");
+  if (!preview) return;
+  const nombre = (inpNombre?.value || "").trim() || "Vista previa";
+  const lbl = preview.querySelector(".sheet-pill-label");
+  if (lbl) lbl.textContent = nombre;
+  preview.style.cssText = `min-width: 120px; background: ${_nuevoSoporteColor} !important; background-color: ${_nuevoSoporteColor} !important; color: #ffffff !important; font-weight: bold !important; border-color: transparent !important; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95), 0 0 2px #000 !important; cursor: default;`;
+}
+
+function agregarAgenteSoporteTemp() {
+  const inpNombre = document.getElementById("txtNuevoSoporteNombre");
+  const nombre = (inpNombre?.value || "").trim();
+  if (!nombre) {
+    notificar("warning", "Nombre requerido", "Escribe el nombre del nuevo agente de soporte.");
+    inpNombre?.focus();
+    return;
+  }
+  const yaExiste = _soporteTempLista.some(s => s.nombre.trim().toLowerCase() === nombre.toLowerCase());
+  if (yaExiste) {
+    notificar("warning", "Ya existe", `<strong>${typeof escapeHTML === 'function' ? escapeHTML(nombre) : nombre}</strong> ya está en la lista de soporte.`);
+    return;
+  }
+  _soporteTempLista.push({ nombre, color: _nuevoSoporteColor });
+  if (inpNombre) inpNombre.value = "";
+  _paletaFilaAbierta = -1;
+  actualizarPreviewNuevoSoporte();
+  renderizarListaSoporteAdminUI();
+}
+
+function moverAgenteSoporteTemp(index, delta) {
+  const destino = index + delta;
+  if (destino < 0 || destino >= _soporteTempLista.length) return;
+  const temp = _soporteTempLista[index];
+  _soporteTempLista[index] = _soporteTempLista[destino];
+  _soporteTempLista[destino] = temp;
+  if (_paletaFilaAbierta === index) _paletaFilaAbierta = destino;
+  else if (_paletaFilaAbierta === destino) _paletaFilaAbierta = index;
+  renderizarListaSoporteAdminUI();
+}
+
+function cambiarNombreAgenteSoporteTemp(index, valor) {
+  if (!_soporteTempLista[index]) return;
+  _soporteTempLista[index].nombre = valor;
+  const pillLbl = document.getElementById(`soporteAdminPreviewLbl_${index}`);
+  if (pillLbl) pillLbl.textContent = valor.trim() || "Sin nombre";
+}
+
+function cambiarColorAgenteSoporteTemp(index, hex) {
+  if (!_soporteTempLista[index] || !/^#[0-9a-fA-F]{6}$/.test(String(hex || "").trim())) return;
+  _soporteTempLista[index].color = hex.trim();
+  const pill = document.getElementById(`soporteAdminPreview_${index}`);
+  if (pill) {
+    pill.style.background = hex;
+    pill.style.backgroundColor = hex;
+  }
+  const picker = document.getElementById(`soporteAdminPicker_${index}`);
+  if (picker && picker.value.toLowerCase() !== hex.toLowerCase()) {
+    picker.value = hex;
+  }
+  const swatchesCont = document.getElementById(`soporteAdminSwatches_${index}`);
+  if (swatchesCont) {
+    swatchesCont.querySelectorAll(".soporte-color-swatch").forEach(btn => {
+      const btnHex = (btn.getAttribute("data-hex") || "").toLowerCase();
+      btn.classList.toggle("active", btnHex === hex.toLowerCase());
+    });
+  }
+}
+
+function togglePaletaFilaSoporte(index) {
+  _paletaFilaAbierta = (_paletaFilaAbierta === index) ? -1 : index;
+  renderizarListaSoporteAdminUI();
+}
+
+function eliminarAgenteSoporteTemp(index) {
+  if (_soporteTempLista.length <= 1) {
+    notificar("warning", "Mínimo requerido", "Debe haber al menos un agente en el selector de soporte.");
+    return;
+  }
+  _soporteTempLista.splice(index, 1);
+  if (_paletaFilaAbierta === index) _paletaFilaAbierta = -1;
+  else if (_paletaFilaAbierta > index) _paletaFilaAbierta--;
+  renderizarListaSoporteAdminUI();
+}
+
+function restaurarSoportePredeterminadoTemp() {
+  _soporteTempLista = SOPORTE_DEFAULT.map(s => ({ ...s }));
+  _paletaFilaAbierta = -1;
+  renderizarListaSoporteAdminUI();
+  notificar("info", "Lista Restaurada", "Se cargaron los valores predeterminados. Presiona Guardar Cambios para aplicarlos.");
+}
+
+function renderizarListaSoporteAdminUI() {
+  const cont = document.getElementById("listaSoporteAdminUI");
+  if (!cont) return;
+  if (!_soporteTempLista.length) {
+    cont.innerHTML = `<div style="text-align:center; padding:18px; color:var(--text-muted); font-size:0.85rem;">No hay agentes configurados.</div>`;
+    return;
+  }
+
+  cont.innerHTML = _soporteTempLista.map((s, idx) => {
+    const nombreEsc = (typeof escapeHTML === "function") ? escapeHTML(s.nombre) : s.nombre;
+    const swatchesHTML = (typeof PALETA_COLORES_SOPORTE !== "undefined" ? PALETA_COLORES_SOPORTE : []).map(c => {
+      const activo = c.hex.toLowerCase() === s.color.toLowerCase();
+      return `<button type="button" class="soporte-color-swatch ${activo ? 'active' : ''}" data-hex="${c.hex}" style="background: ${c.hex};" title="${c.nombre} (${c.hex})" onclick="cambiarColorAgenteSoporteTemp(${idx}, '${c.hex}')"></button>`;
+    }).join("");
+
+    return `
+      <div class="soporte-admin-item">
+        <div class="soporte-admin-row">
+          <div class="soporte-admin-order">
+            <span class="soporte-pos-badge" title="Posición #${idx + 1}">${idx + 1}</span>
+            <div class="soporte-pos-btns">
+              <button type="button" class="soporte-pos-btn" onclick="moverAgenteSoporteTemp(${idx}, -1)" ${idx === 0 ? 'disabled' : ''} title="Subir posición">▲</button>
+              <button type="button" class="soporte-pos-btn" onclick="moverAgenteSoporteTemp(${idx}, 1)" ${idx === _soporteTempLista.length - 1 ? 'disabled' : ''} title="Bajar posición">▼</button>
+            </div>
+          </div>
+
+          <input type="text" class="soporte-admin-name-input" value="${nombreEsc}" oninput="cambiarNombreAgenteSoporteTemp(${idx}, this.value)" placeholder="Nombre">
+
+          <span id="soporteAdminPreview_${idx}" class="sheet-pill-btn" style="min-width: 105px; background: ${s.color} !important; background-color: ${s.color} !important; color: #ffffff !important; font-weight: bold !important; border-color: transparent !important; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95), 0 0 2px #000 !important; cursor: default; flex-shrink: 0;">
+            <span id="soporteAdminPreviewLbl_${idx}" class="sheet-pill-label">${nombreEsc || 'Sin nombre'}</span>
+          </span>
+
+          <div class="soporte-admin-actions">
+            <input type="color" id="soporteAdminPicker_${idx}" class="soporte-color-input" value="${s.color}" oninput="cambiarColorAgenteSoporteTemp(${idx}, this.value)" title="Elegir cualquier color">
+            <button type="button" class="btn-soporte-paleta ${_paletaFilaAbierta === idx ? 'active' : ''}" onclick="togglePaletaFilaSoporte(${idx})" title="Abrir paleta de colores">🎨</button>
+            <button type="button" class="btn-soporte-del" onclick="eliminarAgenteSoporteTemp(${idx})" title="Quitar del selector">🗑️</button>
+          </div>
+        </div>
+        ${_paletaFilaAbierta === idx ? `
+          <div class="soporte-admin-palette-drawer" id="soporteAdminSwatches_${idx}">
+            <span style="font-size: 0.74rem; color: var(--text-muted); margin-right: 4px;">Paleta rápida:</span>
+            ${swatchesHTML}
+          </div>
+        ` : ''}
+      </div>
+    `;
+  }).join("");
+}
+
+async function guardarConfigSoporte() {
+  const limpios = _soporteTempLista
+    .map(s => ({
+      nombre: String(s.nombre || "").trim(),
+      color: /^#[0-9a-fA-F]{6}$/.test(String(s.color || "").trim()) ? s.color.trim() : "#90a4ae"
+    }))
+    .filter(s => s.nombre.length > 0);
+
+  if (limpios.length === 0) {
+    notificar("warning", "Lista vacía", "Agrega al menos un agente válido antes de guardar.");
+    return;
+  }
+
+  // Verificar duplicados
+  const vistos = new Set();
+  for (const item of limpios) {
+    const key = item.nombre.toLowerCase();
+    if (vistos.has(key)) {
+      notificar("warning", "Nombre duplicado", `El nombre <strong>${typeof escapeHTML === 'function' ? escapeHTML(item.nombre) : item.nombre}</strong> está repetido.`);
+      return;
+    }
+    vistos.add(key);
+  }
+
+  listaSoporteConfig = limpios;
+  const jsonStr = JSON.stringify(listaSoporteConfig);
+  try {
+    localStorage.setItem(STORAGE_KEY_SOPORTE_CONFIG, jsonStr);
+  } catch (e) {}
+
+  reconstruirOpcionesSoporte();
+  cerrarModalConfigSoporte();
+  renderizarTablaSheet(false);
+  if (typeof vistaActual !== "undefined" && vistaActual === "estadisticas" && typeof actualizarEstadisticasYTablaDinamica === "function") {
+    actualizarEstadisticasYTablaDinamica();
+  }
+
+  // Guardar en Supabase para que todos los usuarios vean los cambios
+  if (supabaseClient) {
+    try {
+      await supabaseClient.from("usuarios_permisos").upsert({
+        usuario: "__config_soporte__",
+        nombre: jsonStr,
+        password: "__locked_system_config__",
+        rol: "solicitante",
+        activo: false
+      }, { onConflict: "usuario" });
+    } catch (e) {
+      console.warn("Aviso guardando configuración de soporte en Supabase:", e);
+    }
+
+    if (canalRealtime) {
+      try {
+        canalRealtime.send({
+          type: "broadcast",
+          event: "soporte_config_sync",
+          payload: { lista: listaSoporteConfig }
+        });
+      } catch (e) {}
+    }
+  }
+
+  notificar("success", "Soporte Actualizado", "El selector, orden y colores de Soporte se actualizaron correctamente.");
 }
