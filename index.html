@@ -867,14 +867,20 @@
   <!-- MODAL: GESTIÓN DE USUARIOS Y PERMISOS (SOLO EDITORES)   -->
   <!-- ======================================================= -->
   <div id="modalAdminUsuarios" class="modal-overlay">
-    <div class="modal-content" style="max-width: 580px;">
-      <h3 style="margin-top: 0; display: flex; align-items: center; gap: 8px;">
-        <span>👥 Gestión de Usuarios y Permisos</span>
-      </h3>
-      <p style="font-size: 0.82rem; color: #bbb;">Administra los usuarios autorizados, cambia sus contraseñas o asígnales el rol de Editor o Solicitante.</p>
+    <div class="modal-content" style="max-width: 640px; max-height: 90vh; display: flex; flex-direction: column;">
+      <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--card-border); padding-bottom: 10px; margin-bottom: 10px;">
+        <h3 style="margin: 0; display: flex; align-items: center; gap: 8px;">
+          <span>👥 Gestión de Usuarios y Permisos</span>
+        </h3>
+        <button type="button" class="btn-secondary" onclick="cerrarModalAdminUsuarios()" style="padding: 4px 10px; font-size: 0.85rem;">✕</button>
+      </div>
+      <p style="font-size: 0.82rem; color: var(--text-secondary); margin: 0 0 12px 0;">Administra los usuarios autorizados, edita su usuario, nombre, contraseña o asígnales el rol de Editor o Solicitante.</p>
 
-      <div style="background: rgba(0,0,0,0.35); padding: 12px; border-radius: 8px; margin-bottom: 14px; border: 1px solid rgba(255,255,255,0.1);">
-        <h4 style="margin: 0 0 8px 0; font-size: 0.85rem; color: var(--accent);">➕ Registrar / Modificar Usuario</h4>
+      <div id="boxFormAdminUsuario" style="background: rgba(0,0,0,0.32); padding: 12px; border-radius: 10px; margin-bottom: 12px; border: 1px solid var(--card-border);">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 8px; flex-wrap: wrap;">
+          <h4 id="tituloFormAdminUsuario" style="margin: 0; font-size: 0.86rem; color: var(--accent);">➕ Registrar / Modificar Usuario</h4>
+          <span id="badgeEditandoUsuario" style="display: none; font-size: 0.74rem; padding: 2px 8px; border-radius: 6px; background: rgba(255, 183, 77, 0.18); color: #ffcc80; border: 1px solid rgba(255, 183, 77, 0.35); font-weight: 600;">Editando usuario</span>
+        </div>
         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
           <input type="text" id="txtAdminNuevoUser" placeholder="Usuario (ej: maria)" style="margin:0; font-size:0.85rem;">
           <input type="text" id="txtAdminNuevoNombre" placeholder="Nombre completo" style="margin:0; font-size:0.85rem;">
@@ -884,15 +890,22 @@
             <option value="solicitante" selected>Solicitante (Solo lect/subida)</option>
           </select>
         </div>
-        <button class="btn-action" style="margin-top: 8px; padding: 8px;" onclick="guardarUsuarioDesdeAdmin()">Guardar Usuario</button>
+        <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px;">
+          <button type="button" id="btnCancelarEdicionUsuario" class="btn-secondary" style="display: none;" onclick="cancelarEdicionUsuarioAdmin()">Cancelar edición</button>
+          <button type="button" id="btnGuardarUsuarioAdmin" class="btn-primary btn-soporte-guardar" onclick="guardarUsuarioDesdeAdmin()">💾 Guardar Usuario</button>
+        </div>
       </div>
 
-      <div style="max-height: 220px; overflow-y: auto; border: 1px solid #444; border-radius: 6px; padding: 6px; background: rgba(0,0,0,0.3);" id="listaUsuariosAdminUI">
+      <div style="margin-bottom: 8px;">
+        <input type="text" id="txtBuscarUsuarioAdmin" placeholder="🔍 Buscar por nombre o @usuario..." oninput="renderizarListaUsuariosAdminUI()" style="margin: 0; font-size: 0.84rem; padding: 7px 11px;">
+      </div>
+
+      <div class="custom-scroll-container" style="flex: 1; max-height: 250px; overflow-y: auto; border: 1px solid var(--card-border); border-radius: 8px; padding: 6px; background: rgba(0,0,0,0.28);" id="listaUsuariosAdminUI">
         <!-- Lista de usuarios renderizada dinámicamente -->
       </div>
 
-      <div style="display: flex; justify-content: flex-end; margin-top: 15px;">
-        <button class="btn-secondary" onclick="cerrarModalAdminUsuarios()">Cerrar</button>
+      <div style="display: flex; justify-content: flex-end; margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--card-border);">
+        <button type="button" class="btn-secondary" onclick="cerrarModalAdminUsuarios()">Cerrar</button>
       </div>
     </div>
   </div>

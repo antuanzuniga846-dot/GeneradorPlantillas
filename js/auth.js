@@ -262,38 +262,127 @@ function actualizarUIUsuario() {
 // ==========================================
 // ADMINISTRACIÓN DE USUARIOS (SOLO EDITORES)
 // ==========================================
+let _usuarioEditandoOriginal = null;
+let _usuarioEditandoId = null;
+
 function abrirModalAdminUsuarios() {
   if (!esEditor()) {
     notificar("error", "Acceso Restringido", "Solo administradores y editores pueden gestionar usuarios.");
     return;
   }
+  cancelarEdicionUsuarioAdmin();
+  const inpBuscar = document.getElementById("txtBuscarUsuarioAdmin");
+  if (inpBuscar) inpBuscar.value = "";
   renderizarListaUsuariosAdminUI();
   document.getElementById("modalAdminUsuarios").style.display = "flex";
 }
 
 function cerrarModalAdminUsuarios() {
+  cancelarEdicionUsuarioAdmin();
   document.getElementById("modalAdminUsuarios").style.display = "none";
+}
+
+function cargarUsuarioEnFormularioAdmin(index) {
+  const u = listaUsuarios[index];
+  if (!u) return;
+
+  _usuarioEditandoOriginal = u.usuario;
+  _usuarioEditandoId = u.id || null;
+
+  const inpUser = document.getElementById("txtAdminNuevoUser");
+  const inpNombre = document.getElementById("txtAdminNuevoNombre");
+  const inpPass = document.getElementById("txtAdminNuevoPass");
+  const selRol = document.getElementById("selAdminNuevoRol");
+
+  if (inpUser) inpUser.value = u.usuario || "";
+  if (inpNombre) inpNombre.value = u.nombre || "";
+  if (inpPass) inpPass.value = u.password || "";
+  if (selRol) selRol.value = (u.rol === "editor") ? "editor" : "solicitante";
+
+  const titulo = document.getElementById("tituloFormAdminUsuario");
+  const badge = document.getElementById("badgeEditandoUsuario");
+  const btnCancelar = document.getElementById("btnCancelarEdicionUsuario");
+  const btnGuardar = document.getElementById("btnGuardarUsuarioAdmin");
+  const box = document.getElementById("boxFormAdminUsuario");
+
+  if (titulo) titulo.textContent = "✏️ Modificar Usuario Existente";
+  if (badge) {
+    badge.textContent = `Editando @${u.usuario}`;
+    badge.style.display = "inline-block";
+  }
+  if (btnCancelar) btnCancelar.style.display = "inline-flex";
+  if (btnGuardar) btnGuardar.textContent = "💾 Actualizar Usuario";
+  if (box) box.style.borderColor = "rgba(255, 183, 77, 0.5)";
+
+  if (inpNombre) inpNombre.focus();
+}
+
+function cancelarEdicionUsuarioAdmin() {
+  _usuarioEditandoOriginal = null;
+  _usuarioEditandoId = null;
+
+  const inpUser = document.getElementById("txtAdminNuevoUser");
+  const inpNombre = document.getElementById("txtAdminNuevoNombre");
+  const inpPass = document.getElementById("txtAdminNuevoPass");
+  const selRol = document.getElementById("selAdminNuevoRol");
+
+  if (inpUser) inpUser.value = "";
+  if (inpNombre) inpNombre.value = "";
+  if (inpPass) inpPass.value = "";
+  if (selRol) selRol.value = "solicitante";
+
+  const titulo = document.getElementById("tituloFormAdminUsuario");
+  const badge = document.getElementById("badgeEditandoUsuario");
+  const btnCancelar = document.getElementById("btnCancelarEdicionUsuario");
+  const btnGuardar = document.getElementById("btnGuardarUsuarioAdmin");
+  const box = document.getElementById("boxFormAdminUsuario");
+
+  if (titulo) titulo.textContent = "➕ Registrar / Modificar Usuario";
+  if (badge) badge.style.display = "none";
+  if (btnCancelar) btnCancelar.style.display = "none";
+  if (btnGuardar) btnGuardar.textContent = "💾 Guardar Usuario";
+  if (box) box.style.borderColor = "var(--card-border)";
 }
 
 function renderizarListaUsuariosAdminUI() {
   const container = document.getElementById("listaUsuariosAdminUI");
+  if (!container) return;
   container.innerHTML = "";
 
+  const filtro = (document.getElementById("txtBuscarUsuarioAdmin")?.value || "").trim().toLowerCase();
+
+  let mostrados = 0;
   listaUsuarios.forEach((u, idx) => {
+    if (!u || u.usuario === "__config_soporte__") return;
+    if (filtro) {
+      const nMatch = String(u.nombre || "").toLowerCase().includes(filtro);
+      const uMatch = String(u.usuario || "").toLowerCase().includes(filtro);
+      if (!nMatch && !uMatch) return;
+    }
+    mostrados++;
+    const nombreEsc = (typeof escapeHTML === "function") ? escapeHTML(u.nombre) : u.nombre;
+    const userEsc = (typeof escapeHTML === "function") ? escapeHTML(u.usuario) : u.usuario;
+    const passEsc = (typeof escapeHTML === "function") ? escapeHTML(u.password) : u.password;
+
     const item = document.createElement("div");
-    item.style = "display: flex; justify-content: space-between; align-items: center; padding: 8px; border-bottom: 1px solid rgba(255,255,255,0.1); font-size: 0.85rem;";
+    item.style = "display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid rgba(255,255,255,0.1); font-size: 0.85rem;";
     item.innerHTML = `
-      <div>
-        <strong>${u.nombre}</strong> <span style="color:#aaa;">(@${u.usuario})</span>
-        <div><span class="role-badge ${u.rol==='editor'?'role-editor':'role-reader'}" style="font-size:0.68rem;">${u.rol}</span> · Clave: <code style="color:#81c784;">${u.password}</code></div>
+      <div style="min-width: 0;">
+        <strong>${nombreEsc}</strong> <span style="color:#aaa;">(@${userEsc})</span>
+        <div style="margin-top: 2px;"><span class="role-badge ${u.rol==='editor'?'role-editor':'role-reader'}" style="font-size:0.68rem;">${u.rol}</span> · Clave: <code style="color:#81c784;">${passEsc}</code></div>
       </div>
-      <div style="display: flex; gap: 4px;">
-        <button onclick="cambiarRolUsuario('${u.usuario}', '${u.rol==='editor'?'solicitante':'editor'}')" style="padding: 4px 8px; font-size: 0.75rem; border: 1px solid #777; background: #2a2a3a; color: #fff; border-radius: 4px; cursor: pointer;">Hacer ${u.rol==='editor'?'Solicitante':'Editor'}</button>
-        <button onclick="eliminarUsuarioAdmin(${idx})" style="padding: 4px 8px; font-size: 0.75rem; border: none; background: #d32f2f; color: #fff; border-radius: 4px; cursor: pointer;">🗑️</button>
+      <div style="display: flex; gap: 5px; flex-shrink: 0; align-items: center;">
+        <button type="button" onclick="cargarUsuarioEnFormularioAdmin(${idx})" style="padding: 5px 9px; font-size: 0.75rem; border: 1px solid rgba(100, 181, 246, 0.45); background: rgba(33, 150, 243, 0.18); color: #90caf9; border-radius: 6px; cursor: pointer; font-weight: 600;" title="Editar usuario, nombre, clave o rol">✏️ Editar</button>
+        <button type="button" onclick="cambiarRolUsuario('${u.usuario.replace(/'/g, "\\'")}', '${u.rol==='editor'?'solicitante':'editor'}')" style="padding: 5px 8px; font-size: 0.75rem; border: 1px solid #555; background: #2a2a3a; color: #fff; border-radius: 6px; cursor: pointer;">Hacer ${u.rol==='editor'?'Solicitante':'Editor'}</button>
+        <button type="button" onclick="eliminarUsuarioAdmin(${idx})" style="padding: 5px 8px; font-size: 0.75rem; border: none; background: #d32f2f; color: #fff; border-radius: 6px; cursor: pointer;" title="Eliminar usuario">🗑️</button>
       </div>
     `;
     container.appendChild(item);
   });
+
+  if (mostrados === 0) {
+    container.innerHTML = `<div style="text-align: center; padding: 16px; color: var(--text-muted); font-size: 0.84rem;">No se encontraron usuarios con "${typeof escapeHTML === 'function' ? escapeHTML(filtro) : filtro}".</div>`;
+  }
 }
 
 async function guardarUsuarioDesdeAdmin() {
@@ -307,8 +396,28 @@ async function guardarUsuarioDesdeAdmin() {
     return;
   }
 
-  const idx = listaUsuarios.findIndex(u => u.usuario === user);
+  // Si estamos editando un usuario existente y cambió su username, evitar colisión con otro usuario distinto
+  if (_usuarioEditandoOriginal && user !== _usuarioEditandoOriginal) {
+    const colision = listaUsuarios.some(u => u.usuario === user);
+    if (colision) {
+      notificar("warning", "Usuario en uso", `Ya existe otro registro con el usuario <strong>@${typeof escapeHTML === 'function' ? escapeHTML(user) : user}</strong>.`);
+      return;
+    }
+  }
+
+  let idx = -1;
+  if (_usuarioEditandoOriginal) {
+    idx = listaUsuarios.findIndex(u => u.usuario === _usuarioEditandoOriginal);
+  }
+  if (idx === -1) {
+    idx = listaUsuarios.findIndex(u => u.usuario === user);
+  }
+
+  const usuarioAnterior = _usuarioEditandoOriginal || user;
+  const idOriginal = (idx !== -1 && listaUsuarios[idx].id) ? listaUsuarios[idx].id : _usuarioEditandoId;
+
   if (idx !== -1) {
+    listaUsuarios[idx].usuario = user;
     listaUsuarios[idx].nombre = nombre;
     listaUsuarios[idx].password = pass;
     listaUsuarios[idx].rol = rol;
@@ -317,24 +426,55 @@ async function guardarUsuarioDesdeAdmin() {
   }
 
   if (supabaseClient) {
-    await supabaseClient.from("usuarios_permisos").upsert({
-      usuario: user,
-      nombre: nombre,
-      password: pass,
-      rol: rol,
-      activo: true
-    }, { onConflict: "usuario" });
+    try {
+      if (_usuarioEditandoOriginal && user !== _usuarioEditandoOriginal) {
+        if (idOriginal) {
+          await supabaseClient.from("usuarios_permisos").update({
+            usuario: user,
+            nombre: nombre,
+            password: pass,
+            rol: rol,
+            activo: true
+          }).eq("id", idOriginal);
+        } else {
+          await supabaseClient.from("usuarios_permisos").update({
+            usuario: user,
+            nombre: nombre,
+            password: pass,
+            rol: rol,
+            activo: true
+          }).eq("usuario", _usuarioEditandoOriginal);
+        }
+      } else {
+        await supabaseClient.from("usuarios_permisos").upsert({
+          usuario: user,
+          nombre: nombre,
+          password: pass,
+          rol: rol,
+          activo: true
+        }, { onConflict: "usuario" });
+      }
+    } catch (err) {
+      console.warn("Error guardando usuario en Supabase:", err);
+    }
+  }
+
+  // Actualizar sesión activa si el usuario editado es quien está logueado
+  if (usuarioLogueado && (usuarioLogueado.usuario === usuarioAnterior || usuarioLogueado.usuario === user)) {
+    usuarioLogueado.usuario = user;
+    usuarioLogueado.nombre = nombre;
+    usuarioLogueado.password = pass;
+    usuarioLogueado.rol = rol;
+    guardarAuthLocalSeguro(STORAGE_KEY_AUTH, usuarioLogueado);
   }
 
   guardarAuthLocalSeguro(STORAGE_KEY_USERS, listaUsuarios);
+  guardarAuthLocalSeguro(STORAGE_KEY_USERS_V6, listaUsuarios);
+  cancelarEdicionUsuarioAdmin();
   renderizarListaUsuariosAdminUI();
   actualizarUIUsuario();
 
-  document.getElementById("txtAdminNuevoUser").value = "";
-  document.getElementById("txtAdminNuevoNombre").value = "";
-  document.getElementById("txtAdminNuevoPass").value = "";
-
-  notificar("success", "Usuario Guardado", `Se actualizaron las credenciales de: <strong>${nombre}</strong>.`);
+  notificar("success", "Usuario Guardado", `Se actualizaron las credenciales de: <strong>${typeof escapeHTML === 'function' ? escapeHTML(nombre) : nombre}</strong>.`);
 }
 
 async function cambiarRolUsuario(usuario, nuevoRol) {
@@ -344,7 +484,8 @@ async function cambiarRolUsuario(usuario, nuevoRol) {
     if (supabaseClient) {
       await supabaseClient.from("usuarios_permisos").update({ rol: nuevoRol }).eq("usuario", usuario);
     }
-    localStorage.setItem(STORAGE_KEY_USERS, JSON.stringify(listaUsuarios));
+    guardarAuthLocalSeguro(STORAGE_KEY_USERS, listaUsuarios);
+    guardarAuthLocalSeguro(STORAGE_KEY_USERS_V6, listaUsuarios);
     renderizarListaUsuariosAdminUI();
     actualizarUIUsuario();
     notificar("info", "Rol Actualizado", `@${usuario} ahora es <strong>${nuevoRol}</strong>.`);
@@ -353,7 +494,8 @@ async function cambiarRolUsuario(usuario, nuevoRol) {
 
 async function eliminarUsuarioAdmin(index) {
   const u = listaUsuarios[index];
-  if (u.usuario === usuarioLogueado.usuario) {
+  if (!u) return;
+  if (usuarioLogueado && u.usuario === usuarioLogueado.usuario) {
     notificar("error", "Acción Bloqueada", "No puedes eliminar tu propio usuario activo.");
     return;
   }
@@ -368,11 +510,15 @@ async function eliminarUsuarioAdmin(index) {
     : confirm(`¿Estás seguro de que deseas eliminar al usuario @${u.usuario} (${u.nombre})?`);
   if (!confirmar) return;
 
+  if (_usuarioEditandoOriginal === u.usuario) {
+    cancelarEdicionUsuarioAdmin();
+  }
   if (supabaseClient) {
     await supabaseClient.from("usuarios_permisos").delete().eq("usuario", u.usuario);
   }
   listaUsuarios.splice(index, 1);
   guardarAuthLocalSeguro(STORAGE_KEY_USERS, listaUsuarios);
+  guardarAuthLocalSeguro(STORAGE_KEY_USERS_V6, listaUsuarios);
   renderizarListaUsuariosAdminUI();
   notificar("info", "Usuario Eliminado", `Se borró la cuenta de @${u.usuario}.`);
 }
