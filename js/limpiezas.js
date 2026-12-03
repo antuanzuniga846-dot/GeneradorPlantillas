@@ -997,9 +997,11 @@ function extraerDatosParaHistorial(seleccion, esRec, esReversion, esNull) {
       montoVal = `₡${total} (${desglose})`;
     }
     const partesCond = dNP.condiciones.map(c => c.frase || c.etiqueta);
-    if (dNP.cartaDescargo) {
-      partesCond.push("Carta de Descargo");
+    if (dNP.cartaDescargoConDispositivo) {
+      partesCond.push("Carta de Descargo (Con dispositivo)");
       if (dNP.terminal) partesCond.push(`Terminal: ${dNP.terminal}`);
+    } else if (dNP.cartaDescargoSinDispositivo) {
+      partesCond.push("Carta de Descargo (Sin dispositivo)");
     }
     condicionesVal = partesCond.join(", ");
   } else if (seleccion === "NC APLICADA") {

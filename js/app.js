@@ -89,14 +89,33 @@ if (typeof NP_CONDICIONES !== "undefined") {
   });
 }
 
-const npCartaElem = document.getElementById("np_cartaDescargo");
-if (npCartaElem) {
-  npCartaElem.addEventListener("change", function () {
+const npCartaConDispElem = document.getElementById("np_cartaDescargoConDispositivo");
+const npCartaSinDispElem = document.getElementById("np_cartaDescargoSinDispositivo");
+
+if (npCartaConDispElem) {
+  npCartaConDispElem.addEventListener("change", function () {
+    if (this.checked && npCartaSinDispElem) {
+      npCartaSinDispElem.checked = false;
+    }
     const camposCD = document.getElementById("camposCartaDescargo");
     if (camposCD) {
       camposCD.style.display = this.checked ? "block" : "none";
     }
     if (!this.checked) {
+      ["fecha_activacion", "fecha_expiracion", "fecha_desactivacion", "terminal"].forEach(id => marcarError(id, false));
+    }
+    marcarErrorGrupo("grupoNoProcede", "noProcedeError", false);
+  });
+}
+
+if (npCartaSinDispElem) {
+  npCartaSinDispElem.addEventListener("change", function () {
+    if (this.checked && npCartaConDispElem) {
+      npCartaConDispElem.checked = false;
+    }
+    const camposCD = document.getElementById("camposCartaDescargo");
+    if (camposCD && (!npCartaConDispElem || !npCartaConDispElem.checked)) {
+      camposCD.style.display = "none";
       ["fecha_activacion", "fecha_expiracion", "fecha_desactivacion", "terminal"].forEach(id => marcarError(id, false));
     }
     marcarErrorGrupo("grupoNoProcede", "noProcedeError", false);

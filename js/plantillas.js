@@ -123,12 +123,25 @@ function obtenerNoProcedeDatos() {
   });
   const fueraRango = totalFueraDeRango(montos);
   const condiciones = NP_CONDICIONES.filter(c => c.auto ? fueraRango : document.getElementById("np_" + c.clave)?.checked);
-  const cartaDescargo = document.getElementById("np_cartaDescargo")?.checked || false;
+  const cartaDescargoConDispositivo = document.getElementById("np_cartaDescargoConDispositivo")?.checked || false;
+  const cartaDescargoSinDispositivo = document.getElementById("np_cartaDescargoSinDispositivo")?.checked || false;
+  const cartaDescargo = cartaDescargoConDispositivo || cartaDescargoSinDispositivo;
   const fecha_activacion = document.getElementById("fecha_activacion")?.value.trim() || "";
   const fecha_expiracion = document.getElementById("fecha_expiracion")?.value.trim() || "";
   const fecha_desactivacion = document.getElementById("fecha_desactivacion")?.value.trim() || "";
   const terminal = document.getElementById("terminal")?.value.trim() || "";
-  return { incubadora, montos, condiciones, cartaDescargo, fecha_activacion, fecha_expiracion, fecha_desactivacion, terminal };
+  return {
+    incubadora,
+    montos,
+    condiciones,
+    cartaDescargo,
+    cartaDescargoConDispositivo,
+    cartaDescargoSinDispositivo,
+    fecha_activacion,
+    fecha_expiracion,
+    fecha_desactivacion,
+    terminal
+  };
 }
 
 function construirNoProcede(d) {
@@ -149,7 +162,7 @@ function construirNoProcede(d) {
     t += "⚠️ Cliente cuenta con " + lista + ". ⚠️\n";
   }
 
-  if (d.cartaDescargo && (d.fecha_activacion || d.fecha_expiracion || d.fecha_desactivacion || d.terminal)) {
+  if (d.cartaDescargoConDispositivo && (d.fecha_activacion || d.fecha_expiracion || d.fecha_desactivacion || d.terminal)) {
     t += "\nEl cliente tiene penalidad por retiro anticipado, no se encuentra evidencia del pago en ONBASE o interacciones anteriores que los respalden.\n\n";
     t += `    I. Fecha de activación: ${d.fecha_activacion}\n`;
     t += `    II. Fecha de expiración: ${d.fecha_expiracion}\n`;
@@ -186,9 +199,9 @@ function cambiarPlantilla(seleccionDirecta) {
   if (montoInput) montoInput.style.display = (seleccion === "NC APLICADA") ? "block" : "none";
 
   const camposCD = document.getElementById("camposCartaDescargo");
-  const npCarta = document.getElementById("np_cartaDescargo");
+  const npCartaConDisp = document.getElementById("np_cartaDescargoConDispositivo");
   if (camposCD) {
-    camposCD.style.display = (seleccion === "NO PROCEDE" && npCarta && npCarta.checked) ? "block" : "none";
+    camposCD.style.display = (seleccion === "NO PROCEDE" && npCartaConDisp && npCartaConDisp.checked) ? "block" : "none";
   }
 
   const conFormulario = [
@@ -390,7 +403,7 @@ function validarCampos() {
   const grupoNPVisible = grupoNP && grupoNP.style.display !== "none";
   if (grupoNPVisible) {
     const dNP = obtenerNoProcedeDatos();
-    const hayAlgo = dNP.montos.length > 0 || dNP.condiciones.length > 0;
+    const hayAlgo = dNP.montos.length > 0 || dNP.condiciones.length > 0 || dNP.cartaDescargo;
     marcarErrorGrupo("grupoNoProcede", "noProcedeError", !hayAlgo);
     if (!hayAlgo) valido = false;
   }
@@ -561,8 +574,10 @@ function copiarTexto() {
   });
   const npInc = document.getElementById("np_incubadora");
   if (npInc) npInc.checked = false;
-  const npCarta = document.getElementById("np_cartaDescargo");
-  if (npCarta) npCarta.checked = false;
+  const npCartaConDisp = document.getElementById("np_cartaDescargoConDispositivo");
+  if (npCartaConDisp) npCartaConDisp.checked = false;
+  const npCartaSinDisp = document.getElementById("np_cartaDescargoSinDispositivo");
+  if (npCartaSinDisp) npCartaSinDisp.checked = false;
   NP_CONDICIONES.forEach(c => {
     const el = document.getElementById("np_" + c.clave);
     if (el) el.checked = false;
