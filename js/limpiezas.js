@@ -406,6 +406,15 @@ function suscribirRealtimeSupabase() {
           }
         }
       )
+      .on(
+        "broadcast",
+        { event: "categorias_config_sync" },
+        ({ payload }) => {
+          if (payload && payload.lista && typeof aplicarConfigCategoriasRemota === "function") {
+            aplicarConfigCategoriasRemota(payload.lista);
+          }
+        }
+      )
       .subscribe((status, err) => {
         console.log("📡 Estado conexión Realtime Supabase:", status);
         if (status === "SUBSCRIBED") {
@@ -1271,6 +1280,9 @@ function renderizarPillBoton(rowId, campo, valor, puedeEditar) {
   } else if (campo === "categoria") {
     clasePill = obtenerClaseCategoria(valor);
     minWidth = "155px";
+    if (valor && typeof obtenerEstiloInlineCategoria === "function") {
+      estiloExtra = obtenerEstiloInlineCategoria(valor);
+    }
   } else if (campo === "motivo") {
     clasePill = obtenerClaseMotivo(valor);
     minWidth = "195px";
@@ -1329,6 +1341,9 @@ function toggleCustomDropdown(btnElem, rowId, campo) {
     if (campo === "soporte" && op.valor && typeof obtenerEstiloInlineSoporte === "function") {
       const inlineSop = obtenerEstiloInlineSoporte(op.valor);
       if (inlineSop) estiloOptExtra = `style="${inlineSop}"`;
+    } else if (campo === "categoria" && op.valor && typeof obtenerEstiloInlineCategoria === "function") {
+      const inlineCat = obtenerEstiloInlineCategoria(op.valor);
+      if (inlineCat) estiloOptExtra = `style="${inlineCat}"`;
     }
 
     html += `
@@ -1803,6 +1818,8 @@ async function actualizarColumna(id, campo, valor, selectElem) {
       selectElem.setAttribute("data-valor", valor || "");
       const lbl = selectElem.querySelector(".sheet-pill-label");
       if (lbl) lbl.textContent = valor || "";
+      const inlineCat = (valor && typeof obtenerEstiloInlineCategoria === "function") ? obtenerEstiloInlineCategoria(valor) : "";
+      selectElem.style.cssText = inlineCat ? `min-width: 155px; ${inlineCat}` : "min-width: 155px;";
     }
     else if (campo === "motivo") {
       selectElem.className = `sheet-pill-btn ${obtenerClaseMotivo(valor)}`;
@@ -2358,4 +2375,285 @@ async function guardarConfigSoporte() {
   }
 
   notificar("success", "Soporte Actualizado", "El selector, orden y colores de Soporte se actualizaron correctamente.");
+}
+
+// ==========================================
+// GESTOR VISUAL DE CATEGORÍAS Y PALETA DE COLORES
+// ==========================================
+let _categoriasTempLista = [];
+let _nuevaCategoriaColor = "#64b5f6";
+let _paletaCategoriaAbierta = -1;
+
+function abrirModalConfigCategorias() {
+  if (!esEditor()) {
+    notificar("error", "Acceso Restringido", "Solo administradores y editores pueden modificar las Categorías.");
+    return;
+  }
+  const modal = document.getElementById("modalConfigCategorias");
+  if (!modal) return;
+
+  const base = (typeof listaCategoriasConfig !== "undefined" && Array.isArray(listaCategoriasConfig))
+    ? listaCategoriasConfig
+    : CATEGORIAS_DEFAULT;
+
+  _categoriasTempLista = base.map(c => ({
+    valor: c.valor,
+    texto: c.texto || c.valor,
+    color: c.color
+  }));
+  _paletaCategoriaAbierta = -1;
+  _nuevaCategoriaColor = "#64b5f6";
+
+  const inpNombre = document.getElementById("txtNuevaCategoriaNombre");
+  const inpPicker = document.getElementById("colorNuevaCategoriaPicker");
+  if (inpNombre) inpNombre.value = "";
+  if (inpPicker) inpPicker.value = _nuevaCategoriaColor;
+
+  renderizarPaletaNuevaCategoria();
+  actualizarPreviewNuevaCategoria();
+  renderizarListaCategoriasAdminUI();
+  modal.style.display = "flex";
+}
+
+function cerrarModalConfigCategorias() {
+  const modal = document.getElementById("modalConfigCategorias");
+  if (modal) modal.style.display = "none";
+}
+
+function renderizarPaletaNuevaCategoria() {
+  const cont = document.getElementById("paletaNuevaCategoria");
+  if (!cont || typeof PALETA_COLORES_CATEGORIA === "undefined") return;
+
+  cont.innerHTML = PALETA_COLORES_CATEGORIA.map(c => {
+    const activo = c.hex.toLowerCase() === _nuevaCategoriaColor.toLowerCase();
+    return `<button type="button" class="soporte-color-swatch ${activo ? 'active' : ''}" style="background: ${c.hex};" title="${c.nombre} (${c.hex})" onclick="seleccionarColorNuevaCategoria('${c.hex}')"></button>`;
+  }).join("");
+}
+
+function seleccionarColorNuevaCategoria(hex) {
+  if (!/^#[0-9a-fA-F]{6}$/.test(String(hex || "").trim())) return;
+  _nuevaCategoriaColor = hex.trim();
+  const inpPicker = document.getElementById("colorNuevaCategoriaPicker");
+  if (inpPicker && inpPicker.value.toLowerCase() !== _nuevaCategoriaColor.toLowerCase()) {
+    inpPicker.value = _nuevaCategoriaColor;
+  }
+  renderizarPaletaNuevaCategoria();
+  actualizarPreviewNuevaCategoria();
+}
+
+function actualizarPreviewNuevaCategoria() {
+  const preview = document.getElementById("previewNuevaCategoriaPill");
+  const inpNombre = document.getElementById("txtNuevaCategoriaNombre");
+  if (!preview) return;
+  const nombre = (inpNombre?.value || "").trim() || "Vista previa";
+  const lbl = preview.querySelector(".sheet-pill-label");
+  if (lbl) lbl.textContent = nombre;
+  preview.style.cssText = `min-width: 135px; background: ${_nuevaCategoriaColor} !important; background-color: ${_nuevaCategoriaColor} !important; color: #ffffff !important; font-weight: bold !important; border-color: transparent !important; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95), 0 0 2px #000 !important; cursor: default;`;
+}
+
+function agregarCategoriaTemp() {
+  const inpNombre = document.getElementById("txtNuevaCategoriaNombre");
+  const valor = (inpNombre?.value || "").trim();
+  if (!valor) {
+    notificar("warning", "Nombre requerido", "Escribe el nombre de la nueva categoría.");
+    inpNombre?.focus();
+    return;
+  }
+  const yaExiste = _categoriasTempLista.some(c => c.valor.trim().toLowerCase() === valor.toLowerCase());
+  if (yaExiste) {
+    notificar("warning", "Ya existe", `La categoría <strong>${typeof escapeHTML === 'function' ? escapeHTML(valor) : valor}</strong> ya está en la lista.`);
+    return;
+  }
+  _categoriasTempLista.push({ valor, texto: valor, color: _nuevaCategoriaColor });
+  if (inpNombre) inpNombre.value = "";
+  _paletaCategoriaAbierta = -1;
+  actualizarPreviewNuevaCategoria();
+  renderizarListaCategoriasAdminUI();
+}
+
+function moverCategoriaTemp(index, delta) {
+  const destino = index + delta;
+  if (destino < 0 || destino >= _categoriasTempLista.length) return;
+  const temp = _categoriasTempLista[index];
+  _categoriasTempLista[index] = _categoriasTempLista[destino];
+  _categoriasTempLista[destino] = temp;
+  if (_paletaCategoriaAbierta === index) _paletaCategoriaAbierta = destino;
+  else if (_paletaCategoriaAbierta === destino) _paletaCategoriaAbierta = index;
+  renderizarListaCategoriasAdminUI();
+}
+
+function cambiarNombreCategoriaTemp(index, valorNuevo) {
+  if (!_categoriasTempLista[index]) return;
+  const prevValor = _categoriasTempLista[index].valor || "";
+  const prevTexto = _categoriasTempLista[index].texto || "";
+  _categoriasTempLista[index].valor = valorNuevo;
+  if (prevValor.startsWith("Masiva (") && String(valorNuevo).trim().startsWith("Masiva (") && prevTexto === "Masiva") {
+    _categoriasTempLista[index].texto = "Masiva";
+  } else {
+    _categoriasTempLista[index].texto = valorNuevo;
+  }
+  const pillLbl = document.getElementById(`categoriaAdminPreviewLbl_${index}`);
+  if (pillLbl) pillLbl.textContent = (_categoriasTempLista[index].texto || valorNuevo).trim() || "Sin nombre";
+}
+
+function cambiarColorCategoriaTemp(index, hex) {
+  if (!_categoriasTempLista[index] || !/^#[0-9a-fA-F]{6}$/.test(String(hex || "").trim())) return;
+  _categoriasTempLista[index].color = hex.trim();
+  const pill = document.getElementById(`categoriaAdminPreview_${index}`);
+  if (pill) {
+    pill.style.background = hex;
+    pill.style.backgroundColor = hex;
+  }
+  const picker = document.getElementById(`categoriaAdminPicker_${index}`);
+  if (picker && picker.value.toLowerCase() !== hex.toLowerCase()) {
+    picker.value = hex;
+  }
+  const swatchesCont = document.getElementById(`categoriaAdminSwatches_${index}`);
+  if (swatchesCont) {
+    swatchesCont.querySelectorAll(".soporte-color-swatch").forEach(btn => {
+      const btnHex = (btn.getAttribute("data-hex") || "").toLowerCase();
+      btn.classList.toggle("active", btnHex === hex.toLowerCase());
+    });
+  }
+}
+
+function togglePaletaFilaCategoria(index) {
+  _paletaCategoriaAbierta = (_paletaCategoriaAbierta === index) ? -1 : index;
+  renderizarListaCategoriasAdminUI();
+}
+
+function eliminarCategoriaTemp(index) {
+  if (_categoriasTempLista.length <= 1) {
+    notificar("warning", "Mínimo requerido", "Debe haber al menos una categoría en el selector.");
+    return;
+  }
+  _categoriasTempLista.splice(index, 1);
+  if (_paletaCategoriaAbierta === index) _paletaCategoriaAbierta = -1;
+  else if (_paletaCategoriaAbierta > index) _paletaCategoriaAbierta--;
+  renderizarListaCategoriasAdminUI();
+}
+
+function restaurarCategoriasPredeterminadasTemp() {
+  _categoriasTempLista = CATEGORIAS_DEFAULT.map(c => ({ valor: c.valor, texto: c.texto, color: c.color }));
+  _paletaCategoriaAbierta = -1;
+  renderizarListaCategoriasAdminUI();
+  notificar("info", "Lista Restaurada", "Se cargaron las categorías predeterminadas. Presiona Guardar Cambios para aplicarlas.");
+}
+
+function renderizarListaCategoriasAdminUI() {
+  const cont = document.getElementById("listaCategoriasAdminUI");
+  if (!cont) return;
+  if (!_categoriasTempLista.length) {
+    cont.innerHTML = `<div style="text-align:center; padding:18px; color:var(--text-muted); font-size:0.85rem;">No hay categorías configuradas.</div>`;
+    return;
+  }
+
+  cont.innerHTML = _categoriasTempLista.map((c, idx) => {
+    const valorEsc = (typeof escapeHTML === "function") ? escapeHTML(c.valor) : c.valor;
+    const textoPreviewEsc = (typeof escapeHTML === "function") ? escapeHTML(c.texto || c.valor) : (c.texto || c.valor);
+    const swatchesHTML = (typeof PALETA_COLORES_CATEGORIA !== "undefined" ? PALETA_COLORES_CATEGORIA : []).map(col => {
+      const activo = col.hex.toLowerCase() === c.color.toLowerCase();
+      return `<button type="button" class="soporte-color-swatch ${activo ? 'active' : ''}" data-hex="${col.hex}" style="background: ${col.hex};" title="${col.nombre} (${col.hex})" onclick="cambiarColorCategoriaTemp(${idx}, '${col.hex}')"></button>`;
+    }).join("");
+
+    return `
+      <div class="soporte-admin-item">
+        <div class="soporte-admin-row">
+          <div class="soporte-admin-order">
+            <span class="soporte-pos-badge" title="Posición #${idx + 1}">${idx + 1}</span>
+            <div class="soporte-pos-btns">
+              <button type="button" class="soporte-pos-btn" onclick="moverCategoriaTemp(${idx}, -1)" ${idx === 0 ? 'disabled' : ''} title="Subir posición">▲</button>
+              <button type="button" class="soporte-pos-btn" onclick="moverCategoriaTemp(${idx}, 1)" ${idx === _categoriasTempLista.length - 1 ? 'disabled' : ''} title="Bajar posición">▼</button>
+            </div>
+          </div>
+
+          <input type="text" class="soporte-admin-name-input" value="${valorEsc}" oninput="cambiarNombreCategoriaTemp(${idx}, this.value)" placeholder="Nombre de categoría">
+
+          <span id="categoriaAdminPreview_${idx}" class="sheet-pill-btn" style="min-width: 120px; background: ${c.color} !important; background-color: ${c.color} !important; color: #ffffff !important; font-weight: bold !important; border-color: transparent !important; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95), 0 0 2px #000 !important; cursor: default; flex-shrink: 0;">
+            <span id="categoriaAdminPreviewLbl_${idx}" class="sheet-pill-label">${textoPreviewEsc || 'Sin nombre'}</span>
+          </span>
+
+          <div class="soporte-admin-actions">
+            <input type="color" id="categoriaAdminPicker_${idx}" class="soporte-color-input" value="${c.color}" oninput="cambiarColorCategoriaTemp(${idx}, this.value)" title="Elegir cualquier color">
+            <button type="button" class="btn-soporte-paleta ${_paletaCategoriaAbierta === idx ? 'active' : ''}" onclick="togglePaletaFilaCategoria(${idx})" title="Abrir paleta de colores">🎨</button>
+            <button type="button" class="btn-soporte-del" onclick="eliminarCategoriaTemp(${idx})" title="Quitar del selector">🗑️</button>
+          </div>
+        </div>
+        ${_paletaCategoriaAbierta === idx ? `
+          <div class="soporte-admin-palette-drawer" id="categoriaAdminSwatches_${idx}">
+            <span style="font-size: 0.74rem; color: var(--text-muted); margin-right: 4px;">Paleta rápida:</span>
+            ${swatchesHTML}
+          </div>
+        ` : ''}
+      </div>
+    `;
+  }).join("");
+}
+
+async function guardarConfigCategorias() {
+  const limpias = _categoriasTempLista
+    .map(c => {
+      const v = String(c.valor || "").trim();
+      const t = String(c.texto || "").trim() || v;
+      return {
+        valor: v,
+        texto: t,
+        color: /^#[0-9a-fA-F]{6}$/.test(String(c.color || "").trim()) ? c.color.trim() : "#90a4ae"
+      };
+    })
+    .filter(c => c.valor.length > 0);
+
+  if (limpias.length === 0) {
+    notificar("warning", "Lista vacía", "Agrega al menos una categoría válida antes de guardar.");
+    return;
+  }
+
+  const vistos = new Set();
+  for (const item of limpias) {
+    const key = item.valor.toLowerCase();
+    if (vistos.has(key)) {
+      notificar("warning", "Categoría duplicada", `La categoría <strong>${typeof escapeHTML === 'function' ? escapeHTML(item.valor) : item.valor}</strong> está repetida.`);
+      return;
+    }
+    vistos.add(key);
+  }
+
+  listaCategoriasConfig = limpias;
+  const jsonStr = JSON.stringify(listaCategoriasConfig);
+  try {
+    localStorage.setItem(STORAGE_KEY_CATEGORIAS_CONFIG, jsonStr);
+  } catch (e) {}
+
+  reconstruirOpcionesCategoria();
+  cerrarModalConfigCategorias();
+  renderizarTablaSheet(false);
+  if (typeof vistaActual !== "undefined" && vistaActual === "estadisticas" && typeof actualizarEstadisticasYTablaDinamica === "function") {
+    actualizarEstadisticasYTablaDinamica();
+  }
+
+  if (supabaseClient) {
+    try {
+      await supabaseClient.from("usuarios_permisos").upsert({
+        usuario: "__config_categorias__",
+        nombre: jsonStr,
+        password: "__locked_system_config__",
+        rol: "solicitante",
+        activo: false
+      }, { onConflict: "usuario" });
+    } catch (e) {
+      console.warn("Aviso guardando configuración de categorías en Supabase:", e);
+    }
+
+    if (canalRealtime) {
+      try {
+        canalRealtime.send({
+          type: "broadcast",
+          event: "categorias_config_sync",
+          payload: { lista: listaCategoriasConfig }
+        });
+      } catch (e) {}
+    }
+  }
+
+  notificar("success", "Categorías Actualizadas", "El selector, orden y colores de Categorías se actualizaron correctamente.");
 }

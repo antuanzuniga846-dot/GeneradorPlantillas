@@ -39,8 +39,12 @@ async function cargarUsuariosDesdeSupabase() {
       if (cfgRow && cfgRow.nombre && typeof aplicarConfigSoporteRemota === "function") {
         aplicarConfigSoporteRemota(cfgRow.nombre);
       }
+      const cfgCatRow = data.find(u => u.usuario === "__config_categorias__");
+      if (cfgCatRow && cfgCatRow.nombre && typeof aplicarConfigCategoriasRemota === "function") {
+        aplicarConfigCategoriasRemota(cfgCatRow.nombre);
+      }
       listaUsuarios = data
-        .filter(u => u.usuario !== "__config_soporte__")
+        .filter(u => u.usuario !== "__config_soporte__" && u.usuario !== "__config_categorias__")
         .map(u => ({
           id: u.id,
           usuario: (u.usuario || u.nombre).trim().toLowerCase(),
@@ -214,7 +218,9 @@ function actualizarUIUsuario() {
   const btnAdmin = document.getElementById("btnAdminUsuarios");
   const sidebarBtnAdmin = document.getElementById("sidebarBtnAdmin");
   const sidebarBtnConfigSoporte = document.getElementById("sidebarBtnConfigSoporte");
+  const sidebarBtnConfigCategorias = document.getElementById("sidebarBtnConfigCategorias");
   const btnHojaConfigSoporte = document.getElementById("btnHojaConfigSoporte");
+  const btnHojaConfigCategorias = document.getElementById("btnHojaConfigCategorias");
   const btnLogoutTop = document.getElementById("btnCerrarSesionTop");
   const btnLogoutSidebar = document.getElementById("sidebarBtnLogout") || document.querySelector(".btn-sidebar-logout");
 
@@ -228,7 +234,9 @@ function actualizarUIUsuario() {
     if (btnAdmin) btnAdmin.style.display = "none";
     if (sidebarBtnAdmin) sidebarBtnAdmin.style.display = "none";
     if (sidebarBtnConfigSoporte) sidebarBtnConfigSoporte.style.display = "none";
+    if (sidebarBtnConfigCategorias) sidebarBtnConfigCategorias.style.display = "none";
     if (btnHojaConfigSoporte) btnHojaConfigSoporte.style.display = "none";
+    if (btnHojaConfigCategorias) btnHojaConfigCategorias.style.display = "none";
     if (btnLogoutTop) btnLogoutTop.style.display = "none";
     if (btnLogoutSidebar) btnLogoutSidebar.style.display = "none";
   } else {
@@ -244,7 +252,9 @@ function actualizarUIUsuario() {
       if (btnAdmin) btnAdmin.style.display = "inline-block";
       if (sidebarBtnAdmin) sidebarBtnAdmin.style.display = "flex";
       if (sidebarBtnConfigSoporte) sidebarBtnConfigSoporte.style.display = "flex";
+      if (sidebarBtnConfigCategorias) sidebarBtnConfigCategorias.style.display = "flex";
       if (btnHojaConfigSoporte) btnHojaConfigSoporte.style.display = "inline-flex";
+      if (btnHojaConfigCategorias) btnHojaConfigCategorias.style.display = "inline-flex";
     } else {
       if (lblRol) {
         lblRol.textContent = "Solicitante";
@@ -253,7 +263,9 @@ function actualizarUIUsuario() {
       if (btnAdmin) btnAdmin.style.display = "none";
       if (sidebarBtnAdmin) sidebarBtnAdmin.style.display = "none";
       if (sidebarBtnConfigSoporte) sidebarBtnConfigSoporte.style.display = "none";
+      if (sidebarBtnConfigCategorias) sidebarBtnConfigCategorias.style.display = "none";
       if (btnHojaConfigSoporte) btnHojaConfigSoporte.style.display = "none";
+      if (btnHojaConfigCategorias) btnHojaConfigCategorias.style.display = "none";
     }
   }
   renderizarTablaSheet();
@@ -353,7 +365,7 @@ function renderizarListaUsuariosAdminUI() {
 
   let mostrados = 0;
   listaUsuarios.forEach((u, idx) => {
-    if (!u || u.usuario === "__config_soporte__") return;
+    if (!u || u.usuario === "__config_soporte__" || u.usuario === "__config_categorias__") return;
     if (filtro) {
       const nMatch = String(u.nombre || "").toLowerCase().includes(filtro);
       const uMatch = String(u.usuario || "").toLowerCase().includes(filtro);

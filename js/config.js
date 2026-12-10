@@ -106,6 +106,7 @@ const STORAGE_KEY_SHEET = "registroLimpiezasSheet_v5";
 const STORAGE_KEY_USERS_V6 = "dbUsuariosBuro_v6";
 const STORAGE_KEY_HISTORIAL_PLANTILLAS = "historialPlantillasBuro_v1";
 const STORAGE_KEY_SOPORTE_CONFIG = "configSoporteBuro_v1";
+const STORAGE_KEY_CATEGORIAS_CONFIG = "configCategoriasBuro_v1";
 
 // Base de datos de usuarios local inicial / de respaldo (28 agentes + soporte)
 const USUARIOS_INICIALES = [
@@ -307,19 +308,158 @@ function aplicarConfigSoporteRemota(jsonStr) {
 
 reconstruirOpcionesSoporte();
 
-const OPCIONES_CATEGORIA = [
-  { valor: "", texto: "", clase: "pill-cat-empty" },
-  { valor: "No procede", texto: "No procede", clase: "pill-cat-noprocede" },
-  { valor: "Repetida", texto: "Repetida", clase: "pill-cat-repetida" },
-  { valor: "Control de altas", texto: "Control de altas", clase: "pill-cat-controlaltas" },
-  { valor: "Reversión", texto: "Reversión", clase: "pill-cat-reversion" },
-  { valor: "SP", texto: "SP", clase: "pill-cat-sp" },
-  { valor: "Limpiezas no funcionan", texto: "Limpiezas no funcionan", clase: "pill-cat-nofuncionan" },
-  { valor: "Masiva (Verde)", texto: "Masiva", clase: "pill-cat-masiva1" },
-  { valor: "Masiva (Amarilla)", texto: "Masiva", clase: "pill-cat-masiva2" },
-  { valor: "Masiva (Azul)", texto: "Masiva", clase: "pill-cat-masiva3" },
-  { valor: "Masiva (Magenta)", texto: "Masiva", clase: "pill-cat-masiva4" }
+const CATEGORIAS_DEFAULT = [
+  { valor: "No procede", texto: "No procede", color: "#990000", claseLegacy: "pill-cat-noprocede" },
+  { valor: "Repetida", texto: "Repetida", color: "#81c784", claseLegacy: "pill-cat-repetida" },
+  { valor: "Control de altas", texto: "Control de altas", color: "#64b5f6", claseLegacy: "pill-cat-controlaltas" },
+  { valor: "Reversión", texto: "Reversión", color: "#ffab91", claseLegacy: "pill-cat-reversion" },
+  { valor: "SP", texto: "SP", color: "#ffd600", claseLegacy: "pill-cat-sp" },
+  { valor: "Limpiezas no funcionan", texto: "Limpiezas no funcionan", color: "#fbc02d", claseLegacy: "pill-cat-nofuncionan" },
+  { valor: "Masiva (Verde)", texto: "Masiva", color: "#99cc33", claseLegacy: "pill-cat-masiva1" },
+  { valor: "Masiva (Amarilla)", texto: "Masiva", color: "#ffbb00", claseLegacy: "pill-cat-masiva2" },
+  { valor: "Masiva (Azul)", texto: "Masiva", color: "#0055ff", claseLegacy: "pill-cat-masiva3" },
+  { valor: "Masiva (Magenta)", texto: "Masiva", color: "#ff0066", claseLegacy: "pill-cat-masiva4" }
 ];
+
+const PALETA_COLORES_CATEGORIA = [
+  { nombre: "Rojo No procede", hex: "#990000" },
+  { nombre: "Verde Repetida", hex: "#81c784" },
+  { nombre: "Azul Control altas", hex: "#64b5f6" },
+  { nombre: "Salmón Reversión", hex: "#ffab91" },
+  { nombre: "Amarillo SP", hex: "#ffd600" },
+  { nombre: "Ámbar", hex: "#fbc02d" },
+  { nombre: "Verde Masiva", hex: "#99cc33" },
+  { nombre: "Naranja Masiva", hex: "#ffbb00" },
+  { nombre: "Azul Masiva", hex: "#0055ff" },
+  { nombre: "Magenta Masiva", hex: "#ff0066" },
+  { nombre: "Morado Claro", hex: "#ce93d8" },
+  { nombre: "Turquesa", hex: "#4db6ac" },
+  { nombre: "Morado Intenso", hex: "#ab47bc" },
+  { nombre: "Gris Azulado", hex: "#90a4ae" }
+];
+
+let listaCategoriasConfig = (() => {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_CATEGORIAS_CONFIG);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        const limpias = parsed
+          .filter(x => x && typeof x.valor === "string" && x.valor.trim())
+          .map(x => ({
+            valor: x.valor.trim(),
+            texto: (typeof x.texto === "string" && x.texto.trim()) ? x.texto.trim() : x.valor.trim(),
+            color: /^#[0-9a-fA-F]{6}$/.test(String(x.color || "").trim()) ? x.color.trim() : "#90a4ae"
+          }));
+        if (limpias.length > 0) return limpias;
+      }
+    }
+  } catch (e) {}
+  return CATEGORIAS_DEFAULT.map(x => ({ valor: x.valor, texto: x.texto, color: x.color }));
+})();
+
+function generarSlugClaseCategoria(valor) {
+  const def = CATEGORIAS_DEFAULT.find(d => d.valor.toLowerCase() === String(valor || "").trim().toLowerCase());
+  if (def && def.claseLegacy) return def.claseLegacy;
+  const slug = String(valor || "")
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+  return slug ? `pill-cat-custom-${slug}` : "pill-cat-empty";
+}
+
+const OPCIONES_CATEGORIA = [];
+
+function obtenerColorCategoria(val) {
+  const v = String(val || "").trim().toLowerCase();
+  if (!v) return "";
+  const encontrado = listaCategoriasConfig.find(c => c.valor.trim().toLowerCase() === v);
+  if (encontrado) return encontrado.color;
+  const def = CATEGORIAS_DEFAULT.find(c => c.valor.trim().toLowerCase() === v);
+  return def ? def.color : "";
+}
+
+function obtenerEstiloInlineCategoria(val) {
+  const color = obtenerColorCategoria(val);
+  if (!color) return "";
+  return `background: ${color} !important; background-color: ${color} !important; color: #ffffff !important; font-weight: bold !important; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95), 0 0 2px #000 !important; border-color: transparent !important;`;
+}
+
+function reconstruirOpcionesCategoria() {
+  OPCIONES_CATEGORIA.length = 0;
+  OPCIONES_CATEGORIA.push({ valor: "", texto: "", clase: "pill-cat-empty" });
+  listaCategoriasConfig.forEach(c => {
+    OPCIONES_CATEGORIA.push({
+      valor: c.valor,
+      texto: c.texto || c.valor,
+      clase: generarSlugClaseCategoria(c.valor),
+      color: c.color
+    });
+  });
+
+  if (typeof document !== "undefined" && document.head) {
+    let styleEl = document.getElementById("dynamicCategoriasStyles");
+    if (!styleEl) {
+      styleEl = document.createElement("style");
+      styleEl.id = "dynamicCategoriasStyles";
+      document.head.appendChild(styleEl);
+    }
+    const itemsCss = listaCategoriasConfig.map(c => {
+      const clase = generarSlugClaseCategoria(c.valor);
+      return `
+        .${clase},
+        .sheet-pill-btn.${clase},
+        button.sheet-pill-btn.${clase},
+        .sheet-dropdown-item.${clase},
+        .sheet-select option.${clase} {
+          background: ${c.color} !important;
+          background-color: ${c.color} !important;
+          color: #ffffff !important;
+          font-weight: bold !important;
+          border-color: transparent !important;
+          text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95), 0 0 2px #000 !important;
+        }`;
+    });
+    styleEl.textContent = itemsCss.join("\n");
+  }
+}
+
+function aplicarConfigCategoriasRemota(jsonStr) {
+  try {
+    const parsed = typeof jsonStr === "string" ? JSON.parse(jsonStr) : jsonStr;
+    if (!Array.isArray(parsed) || parsed.length === 0) return false;
+    const limpias = parsed
+      .filter(x => x && typeof x.valor === "string" && x.valor.trim())
+      .map(x => ({
+        valor: x.valor.trim(),
+        texto: (typeof x.texto === "string" && x.texto.trim()) ? x.texto.trim() : x.valor.trim(),
+        color: /^#[0-9a-fA-F]{6}$/.test(String(x.color || "").trim()) ? x.color.trim() : "#90a4ae"
+      }));
+    if (limpias.length === 0) return false;
+
+    const prevJson = JSON.stringify(listaCategoriasConfig);
+    const nextJson = JSON.stringify(limpias);
+    if (prevJson === nextJson) return false;
+
+    listaCategoriasConfig = limpias;
+    try { localStorage.setItem(STORAGE_KEY_CATEGORIAS_CONFIG, nextJson); } catch (e) {}
+    reconstruirOpcionesCategoria();
+
+    if (typeof renderizarTablaSheet === "function") renderizarTablaSheet(false);
+    if (typeof vistaActual !== "undefined" && vistaActual === "estadisticas" && typeof actualizarEstadisticasYTablaDinamica === "function") {
+      actualizarEstadisticasYTablaDinamica();
+    }
+    return true;
+  } catch (e) {
+    console.warn("Error aplicando configuración remota de Categorías:", e);
+    return false;
+  }
+}
+
+reconstruirOpcionesCategoria();
 
 const OPCIONES_MOTIVO = [
   { valor: "", texto: "", clase: "pill-mot-empty" },
@@ -346,8 +486,11 @@ function obtenerClaseSoporte(val) {
 }
 
 function obtenerClaseCategoria(val) {
-  const m = OPCIONES_CATEGORIA.find(o => o.valor === val);
-  return m ? m.clase : "pill-cat-empty";
+  const v = String(val || "").trim();
+  if (!v) return "pill-cat-empty";
+  const m = OPCIONES_CATEGORIA.find(o => o.valor.toLowerCase() === v.toLowerCase());
+  if (m) return m.clase;
+  return generarSlugClaseCategoria(v);
 }
 
 function obtenerClaseMotivo(val) {
