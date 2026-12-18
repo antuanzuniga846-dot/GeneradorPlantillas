@@ -78,13 +78,13 @@ function setChartType(type) {
   tipoGraficaActual = type;
   document.getElementById("btnChartBar")?.classList.toggle("active", type === "bar");
   document.getElementById("btnChartDoughnut")?.classList.toggle("active", type === "doughnut");
-  actualizarEstadisticasYTablaDinamica();
+  actualizarEstadisticasYTablaDinamica(false, true);
 }
 
 let cacheStatsSupabase = null;
 let cargandoStats = false;
 
-async function actualizarEstadisticasYTablaDinamica(forzarRecarga = false) {
+async function actualizarEstadisticasYTablaDinamica(forzarRecarga = false, preferirCacheLocal = false) {
   const desde = document.getElementById("statsFechaDesde")?.value || "";
   const hasta = document.getElementById("statsFechaHasta")?.value || "";
 
@@ -92,7 +92,9 @@ async function actualizarEstadisticasYTablaDinamica(forzarRecarga = false) {
   if (supabaseClient) {
     try {
       const cacheKey = `${desde}_${hasta}`;
-      if (!forzarRecarga && cacheStatsSupabase && cacheStatsSupabase.key === cacheKey && (Date.now() - cacheStatsSupabase.time < 120000)) {
+      const cacheValido = cacheStatsSupabase && cacheStatsSupabase.key === cacheKey &&
+        (preferirCacheLocal || (Date.now() - cacheStatsSupabase.time < 300000));
+      if (!forzarRecarga && cacheValido) {
         registros = cacheStatsSupabase.data;
       } else {
         let query = supabaseClient

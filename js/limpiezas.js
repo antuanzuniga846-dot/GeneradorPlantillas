@@ -30,8 +30,8 @@ let realtimeConectado = false;
 let retryRealtimeTimer = null;
 let intentosReconexion = 0;
 let ultimaCargaSupabase = 0;
-const TAMANO_PAGINA_LIMPIEZAS = 50;
-const FILAS_POR_LOTE_DOM = 40;
+const TAMANO_PAGINA_LIMPIEZAS = 30;
+const FILAS_POR_LOTE_DOM = 30;
 let filasRenderizadasDOM = FILAS_POR_LOTE_DOM;
 let _filtroSheetActual = "";
 let _listaFiltradaActual = [];
@@ -69,9 +69,9 @@ async function cargarDatosDesdeSupabase(silencioso = false, forzar = false) {
   if (!supabaseClient) return;
 
   const ahora = Date.now();
-  // Si Realtime está activo, evitamos consultas muy seguidas salvo que sea forzado.
-  // Si Realtime está desconectado/bloqueado, permitimos sync cada 12s para garantizar actualización continua.
-  const limiteMinimo = realtimeConectado ? 45000 : 12000;
+  // Si Realtime está activo, espaciar descargas silenciosas a 3 min para no consumir egress innecesario.
+  // Si Realtime está desconectado/bloqueado, permitir sync cada 25s.
+  const limiteMinimo = realtimeConectado ? 180000 : 25000;
   if (!forzar && silencioso && ahora - ultimaCargaSupabase < limiteMinimo) {
     return;
   }
@@ -415,6 +415,15 @@ function suscribirRealtimeSupabase() {
           }
         }
       )
+      .on(
+        "broadcast",
+        { event: "force_app_reload" },
+        ({ payload }) => {
+          if (payload && payload.token && typeof aplicarSenalActualizacionGlobal === "function") {
+            aplicarSenalActualizacionGlobal(payload.token, "realtime");
+          }
+        }
+      )
       .subscribe((status, err) => {
         console.log("📡 Estado conexión Realtime Supabase:", status);
         if (status === "SUBSCRIBED") {
@@ -457,33 +466,64 @@ function suscribirRealtimeSupabase() {
 }
 
 let intervalSincronizacion = null;
+let _ultimoOcultamientoTab = 0;
+let _ultimoCheckRegreso = 0;
 
 function iniciarPollingSincronizacion() {
   if (intervalSincronizacion) clearInterval(intervalSincronizacion);
 
-  // Polling híbrido inteligente:
-  // - Si Realtime está activo y conectado: sync suave cada 60s
-  // - Si Realtime está desconectado o bloqueado (Edge estricto o redes con proxy): sync forzado cada 15s
+  // Polling inteligente orientado a bajo egress:
+  // - Si Realtime está activo: respaldo suave solo cada 10 min (WebSocket ya sincroniza al instante)
+  // - Si Realtime está desconectado: sync de respaldo cada 25s
   intervalSincronizacion = setInterval(async () => {
     if (!supabaseClient || document.visibilityState !== "visible") return;
 
-    const intervaloNecesario = realtimeConectado ? 60000 : 15000;
+    const intervaloNecesario = realtimeConectado ? 600000 : 25000;
     const tiempoDesdeUltima = Date.now() - ultimaCargaSupabase;
 
     if (tiempoDesdeUltima >= intervaloNecesario) {
       await cargarDatosDesdeSupabase(true, !realtimeConectado);
     }
-  }, 5000);
+  }, 15000);
 }
 
-// Sincronización instantánea al regresar a la pestaña o enfocar ventana
+// Sincronización optimizada al regresar a la pestaña (evita descargas repetidas al cambiar entre ventanas)
 function alVolverAPestana() {
-  if (document.visibilityState === "visible" && supabaseClient) {
-    if (!canalRealtime || canalRealtime.state !== 'joined' || !realtimeConectado) {
-      console.log("👁️ Ventana enfocada con canal inactivo. Reconectando Realtime...");
-      suscribirRealtimeSupabase();
+  if (document.visibilityState === "hidden") {
+    _ultimoOcultamientoTab = Date.now();
+    return;
+  }
+  if (document.visibilityState !== "visible" || !supabaseClient) return;
+
+  const ahora = Date.now();
+  // Evitar disparo doble entre visibilitychange y focus
+  if (ahora - _ultimoCheckRegreso < 15000) return;
+  _ultimoCheckRegreso = ahora;
+
+  const realtimeActivo = Boolean(canalRealtime && canalRealtime.state === "joined" && realtimeConectado);
+  if (!realtimeActivo) {
+    console.log("👁️ Ventana enfocada con canal inactivo. Reconectando Realtime...");
+    suscribirRealtimeSupabase();
+    cargarDatosDesdeSupabase(true, false);
+    if (typeof aplicarSenalActualizacionGlobal === "function") {
+      (async () => {
+        try {
+          const { data } = await supabaseClient
+            .from("usuarios_permisos")
+            .select("nombre")
+            .eq("usuario", "__app_force_reload__")
+            .maybeSingle();
+          if (data && data.nombre) aplicarSenalActualizacionGlobal(data.nombre, "startup");
+        } catch (e) {}
+      })();
     }
-    cargarDatosDesdeSupabase(true, true);
+    return;
+  }
+
+  // Si Realtime ya está conectado, solo refrescar si estuvo oculta > 3 minutos y sin forzar
+  const tiempoOculto = _ultimoOcultamientoTab ? (ahora - _ultimoOcultamientoTab) : 0;
+  if (tiempoOculto > 180000) {
+    cargarDatosDesdeSupabase(true, false);
   }
 }
 
@@ -809,10 +849,10 @@ async function buscarCedulaExistente(cedulaRaw) {
       if (terminos.length > 0) {
         const { data, error } = await supabaseClient
           .from("control_limpiezas")
-          .select("id, marca_temporal, monto, agente, cedula, cero_pagos, soporte, categoria, motivo, en_proceso, created_at")
+          .select("id, marca_temporal, monto, agente, cedula, cero_pagos, soporte, categoria, motivo, created_at")
           .or(terminos.slice(0, 15).join(","))
           .order("created_at", { ascending: false })
-          .limit(30);
+          .limit(10);
 
         if (!error && data && data.length > 0) {
           const matchesDB = data.filter(coincideRegistro);

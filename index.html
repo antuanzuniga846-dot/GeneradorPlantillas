@@ -15,7 +15,7 @@
   <script src="js/libs/chart.js"></script>
 
   <!-- Estilos CSS Modulares -->
-  <link rel="stylesheet" href="css/styles.css?v=3.2">
+  <link rel="stylesheet" href="css/styles.css?v=3.6">
 
   <!-- Estilos prioritarios para Píldoras de Soporte -->
   <style>
@@ -111,6 +111,10 @@
         <button id="sidebarBtnConfigCategorias" class="sidebar-nav-btn" onclick="abrirModalConfigCategorias()" style="display:none;" title="Agregar, ordenar o cambiar colores del selector de Categorías">
           <span class="nav-icon">🏷️</span>
           <span class="nav-label">Config. Categorías</span>
+        </button>
+        <button id="sidebarBtnForceUpdate" class="sidebar-nav-btn" onclick="forzarActualizacionGlobal()" style="display:none; background: rgba(255, 152, 0, 0.14); border: 1px solid rgba(255, 183, 77, 0.35); color: #ffcc80;" title="Forzar actualización inmediata del código para todos los usuarios (Solo Admin)">
+          <span class="nav-icon">🚀</span>
+          <span class="nav-label">Actualizar Todos</span>
         </button>
         <button id="sidebarBtnPersonalizar" class="sidebar-nav-btn" onclick="toggleThemePanel(event)" title="Personalizar tema, colores y fondo">
           <span class="nav-icon">🎨</span>
@@ -540,15 +544,15 @@
 
         <!-- Filtros de Fecha para Métricas y Tabla Dinámica -->
         <div class="sheet-header-right">
-          <button type="button" class="btn-rango-stats" onclick="setRangoRapidoStats('hoy', this)">📅 Hoy</button>
-          <button type="button" class="btn-rango-stats" onclick="setRangoRapidoStats('mes', this)">📅 Este Mes</button>
-          <button type="button" class="btn-rango-stats active" id="btnStatsTodo" onclick="setRangoRapidoStats('todo', this)">📁 Todo el Historial</button>
+          <button type="button" class="btn-rango-stats" id="btnStatsHoy" onclick="setRangoRapidoStats('hoy', this)">📅 Hoy</button>
+          <button type="button" class="btn-rango-stats active" id="btnStatsMes" onclick="setRangoRapidoStats('mes', this)">📅 Este Mes</button>
+          <button type="button" class="btn-rango-stats" id="btnStatsTodo" onclick="setRangoRapidoStats('todo', this)">📁 Todo el Historial</button>
           <div style="display: flex; align-items: center; gap: 6px;">
             <input type="date" id="statsFechaDesde" class="sheet-header-input sheet-date-input" onchange="actualizarEstadisticasYTablaDinamica()" title="Fecha Desde">
             <span style="color: var(--accent-oncolor); opacity: 0.85; font-size: 0.84rem; font-weight: bold;">a</span>
             <input type="date" id="statsFechaHasta" class="sheet-header-input sheet-date-input" onchange="actualizarEstadisticasYTablaDinamica()" title="Fecha Hasta">
           </div>
-          <button class="btn-header-action btn-header-accent" onclick="actualizarEstadisticasYTablaDinamica()" title="Recalcular métricas">🔄 Actualizar</button>
+          <button class="btn-header-action btn-header-accent" onclick="actualizarEstadisticasYTablaDinamica(true)" title="Recalcular métricas">🔄 Actualizar</button>
         </div>
       </div>
 
@@ -729,7 +733,7 @@
             </select>
             <input type="text" id="filtroHistorial" class="sheet-header-input" style="width: 220px;" placeholder="&#128269; Buscar gesti&oacute;n, c&eacute;dula, DTS en BD..." oninput="filtrarHistorialPlantillas()">
             <button class="btn-header-action btn-header-success" onclick="abrirModalExportarHistorialCSV()">&#128229; Exportar CSV</button>
-            <button class="btn-header-action" onclick="cargarHistorialSupabase()" title="Recargar historial">&#128260; Sincronizar</button>
+            <button class="btn-header-action" onclick="cargarHistorialSupabase(true, true)" title="Recargar historial">&#128260; Sincronizar</button>
             <button class="btn-header-action" id="btnHistorialBorrarTodo" style="display: none; background: rgba(229, 57, 53, 0.22); border-color: rgba(229, 57, 53, 0.45); color: #ff8a80;" onclick="vaciarHistorialPlantillas()" title="Borrar todo el historial">&#128465;&#65039; Borrar Todo</button>
           </div>
         </div>
@@ -910,8 +914,9 @@
         <!-- Lista de usuarios renderizada dinámicamente -->
       </div>
 
-      <div style="display: flex; justify-content: flex-end; margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--card-border);">
-        <button type="button" class="btn-secondary" onclick="cerrarModalAdminUsuarios()">Cerrar</button>
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--card-border); gap: 8px; flex-wrap: wrap;">
+        <button type="button" id="btnModalForceUpdate" class="btn-secondary btn-soporte-restaurar" style="display: none;" onclick="forzarActualizacionGlobal()" title="Enviar señal inmediata para actualizar el sistema a todos los usuarios conectados">🚀 Forzar Actualización a Todos</button>
+        <button type="button" class="btn-secondary" style="margin-left: auto;" onclick="cerrarModalAdminUsuarios()">Cerrar</button>
       </div>
     </div>
   </div>
@@ -1246,14 +1251,14 @@
   <audio id="audioControlAltas" src="audio/control_altas.mp3" preload="auto"></audio>
 
   <!-- Módulos JavaScript Separados -->
-  <script src="js/config.js"></script>
-  <script src="js/notifications.js"></script>
-  <script src="js/auth.js"></script>
-  <script src="js/limpiezas.js"></script>
-  <script src="js/estadisticas.js"></script>
-  <script src="js/plantillas.js"></script>
-  <script src="js/historial_plantillas.js"></script>
-  <script src="js/ui.js"></script>
-  <script src="js/app.js"></script>
+  <script src="js/config.js?v=3.6"></script>
+  <script src="js/notifications.js?v=3.6"></script>
+  <script src="js/auth.js?v=3.6"></script>
+  <script src="js/limpiezas.js?v=3.6"></script>
+  <script src="js/estadisticas.js?v=3.6"></script>
+  <script src="js/plantillas.js?v=3.6"></script>
+  <script src="js/historial_plantillas.js?v=3.6"></script>
+  <script src="js/ui.js?v=3.6"></script>
+  <script src="js/app.js?v=3.6"></script>
 </body>
 </html>

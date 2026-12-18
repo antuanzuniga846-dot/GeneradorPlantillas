@@ -3,9 +3,12 @@
 // ==========================================
 
 const TAMANO_PAGINA_HISTORIAL = 25;
+const COLUMNAS_HISTORIAL_TABLA = "id, marca_temporal, gestion, dts, cedula, nombre, agente, plantilla, monto, condiciones, created_at";
 let _historialOffset = 0;
 let _hayMasHistorialSupabase = true;
 let _cargandoMasHistorial = false;
+let _historialCargadoUnaVez = false;
+let _cacheMetricasHistorial = null;
 let _historialLimiteRender = TAMANO_PAGINA_HISTORIAL;
 let _scrollHistorialIniciado = false;
 let _tickingScrollHistorial = false;
@@ -117,7 +120,8 @@ async function guardarEnHistorialPlantillas(datos) {
       created_at: ahora.toISOString()
     };
 
-    // Agregar a lista local
+    // Agregar a lista local e invalidar caché de métricas
+    _cacheMetricasHistorial = null;
     listaHistorialPlantillas.unshift(registro);
     _historialOffset++;
     guardarHistorialLocalmente();
@@ -162,9 +166,19 @@ async function guardarEnHistorialPlantillas(datos) {
 // ==========================================
 // CARGA Y SINCRONIZACIÓN CON SUPABASE
 // ==========================================
-async function cargarHistorialSupabase(reiniciar = true) {
+async function cargarHistorialSupabase(reiniciar = true, forzar = false) {
   if (typeof supabaseClient === "undefined" || !supabaseClient) {
     renderizarTablaHistorial();
+    return;
+  }
+
+  if (!forzar && _historialCargadoUnaVez && reiniciar) {
+    if (_subVistaHistorial === "tabla") {
+      renderizarTablaHistorial();
+    } else {
+      actualizarMetricasHistorial();
+    }
+    inicializarScrollHistorial();
     return;
   }
 
@@ -172,12 +186,13 @@ async function cargarHistorialSupabase(reiniciar = true) {
     _historialOffset = 0;
     _hayMasHistorialSupabase = true;
     _historialLimiteRender = TAMANO_PAGINA_HISTORIAL;
+    if (forzar) _cacheMetricasHistorial = null;
   }
 
   try {
     const { data, error } = await supabaseClient
       .from("historial_plantillas")
-      .select("*")
+      .select(COLUMNAS_HISTORIAL_TABLA)
       .order("created_at", { ascending: false })
       .range(0, TAMANO_PAGINA_HISTORIAL - 1);
 
@@ -188,6 +203,7 @@ async function cargarHistorialSupabase(reiniciar = true) {
     }
 
     if (Array.isArray(data)) {
+      _historialCargadoUnaVez = true;
       if (data.length < TAMANO_PAGINA_HISTORIAL) {
         _hayMasHistorialSupabase = false;
       }
@@ -220,7 +236,7 @@ async function cargarMasHistorialSupabase() {
 
     const { data, error } = await supabaseClient
       .from("historial_plantillas")
-      .select("*")
+      .select(COLUMNAS_HISTORIAL_TABLA)
       .order("created_at", { ascending: false })
       .range(desde, hasta);
 
@@ -348,10 +364,10 @@ async function buscarEnBaseDeDatosHistorial(query) {
   try {
     const { data, error } = await supabaseClient
       .from("historial_plantillas")
-      .select("*")
+      .select(COLUMNAS_HISTORIAL_TABLA)
       .or(`gestion.ilike.%${q}%,cedula.ilike.%${q}%,dts.ilike.%${q}%,nombre.ilike.%${q}%,agente.ilike.%${q}%,condiciones.ilike.%${q}%`)
       .order("created_at", { ascending: false })
-      .limit(60);
+      .limit(40);
 
     if (!error && Array.isArray(data)) {
       const mapaIds = new Set(listaHistorialPlantillas.map(r => r.id));
@@ -753,73 +769,79 @@ async function actualizarMetricasHistorial() {
 
   let items = [];
 
-  // Si Supabase está conectado, consultar datos del período completo paginando todos los lotes
+  // Si Supabase está conectado, consultar datos del período completo paginando (con caché de 5 minutos)
   if (typeof supabaseClient !== "undefined" && supabaseClient) {
     try {
-      // Estado de carga visual
-      containerKPI.innerHTML = `
-        <div style="grid-column: 1 / -1; padding: 24px; text-align: center; color: var(--text-muted); background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 10px;">
-          <div style="font-size: 1.6rem; margin-bottom: 8px;">⏳</div>
-          <div style="font-weight: 600; color: var(--text-primary); margin-bottom: 4px;">Consultando base de datos completa...</div>
-          <div style="font-size: 0.85rem;" id="txtProgresoMetricas">Conectando con Supabase...</div>
-        </div>
-      `;
+      const cacheKey = `${fDesdeStr}_${fHastaStr}`;
+      if (_cacheMetricasHistorial && _cacheMetricasHistorial.key === cacheKey && (Date.now() - _cacheMetricasHistorial.time < 300000)) {
+        items = _cacheMetricasHistorial.data;
+      } else {
+        // Estado de carga visual
+        containerKPI.innerHTML = `
+          <div style="grid-column: 1 / -1; padding: 24px; text-align: center; color: var(--text-muted); background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 10px;">
+            <div style="font-size: 1.6rem; margin-bottom: 8px;">⏳</div>
+            <div style="font-weight: 600; color: var(--text-primary); margin-bottom: 4px;">Consultando base de datos completa...</div>
+            <div style="font-size: 0.85rem;" id="txtProgresoMetricas">Conectando con Supabase...</div>
+          </div>
+        `;
 
-      let isoDesde = "";
-      let isoHasta = "";
-      if (fDesdeStr) {
-        isoDesde = new Date(fDesdeStr + "T00:00:00").toISOString();
-      }
-      if (fHastaStr) {
-        isoHasta = new Date(fHastaStr + "T23:59:59.999").toISOString();
-      }
-
-      const BATCH_SIZE = 1000;
-      let offset = 0;
-      let hayMas = true;
-      let lotesConsultados = 0;
-
-      while (hayMas) {
-        let query = supabaseClient
-          .from("historial_plantillas")
-          .select("agente, plantilla, created_at, marca_temporal")
-          .order("created_at", { ascending: false, nullsFirst: false })
-          .range(offset, offset + BATCH_SIZE - 1);
-
-        if (isoDesde) {
-          query = query.gte("created_at", isoDesde);
+        let isoDesde = "";
+        let isoHasta = "";
+        if (fDesdeStr) {
+          isoDesde = new Date(fDesdeStr + "T00:00:00").toISOString();
         }
-        if (isoHasta) {
-          query = query.lte("created_at", isoHasta);
+        if (fHastaStr) {
+          isoHasta = new Date(fHastaStr + "T23:59:59.999").toISOString();
         }
 
-        const { data, error } = await query;
-        if (error) {
-          console.warn("Aviso en consulta de métricas Supabase:", error);
-          break;
-        }
+        const BATCH_SIZE = 1000;
+        let offset = 0;
+        let hayMas = true;
+        let lotesConsultados = 0;
 
-        if (Array.isArray(data) && data.length > 0) {
-          items.push(...data);
-          lotesConsultados++;
-          const elProgreso = document.getElementById("txtProgresoMetricas");
-          if (elProgreso) {
-            elProgreso.textContent = `Descargando registros (${items.length} analizados)...`;
+        while (hayMas) {
+          let query = supabaseClient
+            .from("historial_plantillas")
+            .select("agente, plantilla, created_at, marca_temporal")
+            .order("created_at", { ascending: false, nullsFirst: false })
+            .range(offset, offset + BATCH_SIZE - 1);
+
+          if (isoDesde) {
+            query = query.gte("created_at", isoDesde);
+          }
+          if (isoHasta) {
+            query = query.lte("created_at", isoHasta);
           }
 
-          if (data.length < BATCH_SIZE) {
-            hayMas = false;
+          const { data, error } = await query;
+          if (error) {
+            console.warn("Aviso en consulta de métricas Supabase:", error);
+            break;
+          }
+
+          if (Array.isArray(data) && data.length > 0) {
+            items.push(...data);
+            lotesConsultados++;
+            const elProgreso = document.getElementById("txtProgresoMetricas");
+            if (elProgreso) {
+              elProgreso.textContent = `Descargando registros (${items.length} analizados)...`;
+            }
+
+            if (data.length < BATCH_SIZE) {
+              hayMas = false;
+            } else {
+              offset += BATCH_SIZE;
+              if (lotesConsultados >= 50) break; // Salvaguarda: hasta 50,000 registros
+            }
           } else {
-            offset += BATCH_SIZE;
-            if (lotesConsultados >= 50) break; // Salvaguarda: hasta 50,000 registros
+            hayMas = false;
           }
-        } else {
-          hayMas = false;
         }
-      }
 
-      if (items.length === 0 && !fDesdeStr && !fHastaStr) {
-        items = listaHistorialPlantillas;
+        if (items.length === 0 && !fDesdeStr && !fHastaStr) {
+          items = listaHistorialPlantillas;
+        }
+        _cacheMetricasHistorial = { key: cacheKey, data: items, time: Date.now() };
       }
     } catch (e) {
       console.warn("Excepción al consultar métricas completas:", e);
@@ -1177,7 +1199,7 @@ async function ejecutarDescargaHistorialCSV() {
 
         let query = supabaseClient
           .from("historial_plantillas")
-          .select("*")
+          .select(COLUMNAS_HISTORIAL_TABLA)
           .order("created_at", { ascending: false });
 
         if (desde) query = query.gte("created_at", `${desde}T00:00:00`);

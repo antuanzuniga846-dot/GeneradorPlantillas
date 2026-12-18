@@ -33,7 +33,9 @@ try {
 async function cargarUsuariosDesdeSupabase() {
   if (!supabaseClient) return;
   try {
-    const { data, error } = await supabaseClient.from("usuarios_permisos").select("*");
+    const { data, error } = await supabaseClient
+      .from("usuarios_permisos")
+      .select("id, usuario, nombre, password, rol, activo");
     if (!error && data && data.length > 0) {
       const cfgRow = data.find(u => u.usuario === "__config_soporte__");
       if (cfgRow && cfgRow.nombre && typeof aplicarConfigSoporteRemota === "function") {
@@ -43,8 +45,12 @@ async function cargarUsuariosDesdeSupabase() {
       if (cfgCatRow && cfgCatRow.nombre && typeof aplicarConfigCategoriasRemota === "function") {
         aplicarConfigCategoriasRemota(cfgCatRow.nombre);
       }
+      const cfgReloadRow = data.find(u => u.usuario === "__app_force_reload__");
+      if (cfgReloadRow && cfgReloadRow.nombre && typeof aplicarSenalActualizacionGlobal === "function") {
+        aplicarSenalActualizacionGlobal(cfgReloadRow.nombre, "startup");
+      }
       listaUsuarios = data
-        .filter(u => u.usuario !== "__config_soporte__" && u.usuario !== "__config_categorias__")
+        .filter(u => u.usuario !== "__config_soporte__" && u.usuario !== "__config_categorias__" && u.usuario !== "__app_force_reload__")
         .map(u => ({
           id: u.id,
           usuario: (u.usuario || u.nombre).trim().toLowerCase(),
@@ -72,6 +78,10 @@ async function cargarUsuariosDesdeSupabase() {
 
 function esEditor() {
   return usuarioLogueado && usuarioLogueado.rol === "editor";
+}
+
+function esAdmin() {
+  return Boolean(usuarioLogueado && String(usuarioLogueado.usuario || "").trim().toLowerCase() === "cristofer.mora");
 }
 
 function cambiarTabLogin(tab) {
@@ -124,10 +134,19 @@ async function ejecutarLogin() {
 
   if (supabaseClient) {
     try {
-      const { data, error } = await supabaseClient
+      const qSafe = userInput.replace(/[,()'"]/g, "");
+      let queryLogin = supabaseClient
         .from("usuarios_permisos")
-        .select("*")
+        .select("id, usuario, nombre, password, rol, activo")
         .eq("activo", true);
+
+      if (qSafe) {
+        queryLogin = queryLogin.or(`usuario.ilike.%${qSafe}%,nombre.ilike.%${qSafe}%`).limit(10);
+      } else {
+        queryLogin = queryLogin.limit(10);
+      }
+
+      const { data, error } = await queryLogin;
 
       if (!error && data && data.length > 0) {
         const u = data.find(item => {
@@ -219,6 +238,8 @@ function actualizarUIUsuario() {
   const sidebarBtnAdmin = document.getElementById("sidebarBtnAdmin");
   const sidebarBtnConfigSoporte = document.getElementById("sidebarBtnConfigSoporte");
   const sidebarBtnConfigCategorias = document.getElementById("sidebarBtnConfigCategorias");
+  const sidebarBtnForceUpdate = document.getElementById("sidebarBtnForceUpdate");
+  const btnModalForceUpdate = document.getElementById("btnModalForceUpdate");
   const btnHojaConfigSoporte = document.getElementById("btnHojaConfigSoporte");
   const btnHojaConfigCategorias = document.getElementById("btnHojaConfigCategorias");
   const btnLogoutTop = document.getElementById("btnCerrarSesionTop");
@@ -235,6 +256,8 @@ function actualizarUIUsuario() {
     if (sidebarBtnAdmin) sidebarBtnAdmin.style.display = "none";
     if (sidebarBtnConfigSoporte) sidebarBtnConfigSoporte.style.display = "none";
     if (sidebarBtnConfigCategorias) sidebarBtnConfigCategorias.style.display = "none";
+    if (sidebarBtnForceUpdate) sidebarBtnForceUpdate.style.display = "none";
+    if (btnModalForceUpdate) btnModalForceUpdate.style.display = "none";
     if (btnHojaConfigSoporte) btnHojaConfigSoporte.style.display = "none";
     if (btnHojaConfigCategorias) btnHojaConfigCategorias.style.display = "none";
     if (btnLogoutTop) btnLogoutTop.style.display = "none";
@@ -244,6 +267,8 @@ function actualizarUIUsuario() {
     if (lblUser) lblUser.textContent = usuarioLogueado.usuario;
     if (btnLogoutTop) btnLogoutTop.style.display = "inline-flex";
     if (btnLogoutSidebar) btnLogoutSidebar.style.display = "flex";
+    if (sidebarBtnForceUpdate) sidebarBtnForceUpdate.style.display = esAdmin() ? "flex" : "none";
+    if (btnModalForceUpdate) btnModalForceUpdate.style.display = esAdmin() ? "inline-flex" : "none";
     if (esEditor()) {
       if (lblRol) {
         lblRol.textContent = "Editor";
@@ -365,7 +390,7 @@ function renderizarListaUsuariosAdminUI() {
 
   let mostrados = 0;
   listaUsuarios.forEach((u, idx) => {
-    if (!u || u.usuario === "__config_soporte__" || u.usuario === "__config_categorias__") return;
+    if (!u || u.usuario === "__config_soporte__" || u.usuario === "__config_categorias__" || u.usuario === "__app_force_reload__") return;
     if (filtro) {
       const nMatch = String(u.nombre || "").toLowerCase().includes(filtro);
       const uMatch = String(u.usuario || "").toLowerCase().includes(filtro);
@@ -533,4 +558,79 @@ async function eliminarUsuarioAdmin(index) {
   guardarAuthLocalSeguro(STORAGE_KEY_USERS_V6, listaUsuarios);
   renderizarListaUsuariosAdminUI();
   notificar("info", "Usuario Eliminado", `Se borró la cuenta de @${u.usuario}.`);
+}
+
+// ==========================================
+// ACTUALIZACIÓN FORZADA GLOBAL (SOLO ADMIN)
+// ==========================================
+async function forzarActualizacionGlobal() {
+  if (!esAdmin()) {
+    notificar("error", "Acceso Denegado", "Solo el usuario administrador (@cristofer.mora) puede forzar la actualización global.");
+    return;
+  }
+
+  const confirmar = (typeof mostrarModalConfirmacion === "function")
+    ? await mostrarModalConfirmacion({
+        tipo: "warning",
+        icono: "🚀",
+        titulo: "Forzar actualización a todos",
+        subtitulo: "Acción global inmediata",
+        mensaje: "Se enviará una señal en tiempo real a todos los usuarios conectados para recargar su página sin caché y aplicar el código más reciente. ¿Deseas continuar?",
+        textoConfirmar: "Sí, actualizar a todos",
+        textoCancelar: "Cancelar"
+      })
+    : confirm("¿Deseas forzar la actualización inmediata del código para todos los usuarios conectados?");
+
+  if (!confirmar) return;
+
+  const token = String(Date.now());
+  try {
+    if (typeof STORAGE_KEY_RELOAD_TOKEN !== "undefined") {
+      localStorage.setItem(STORAGE_KEY_RELOAD_TOKEN, token);
+    }
+  } catch (e) {}
+
+  let enviadoRealtime = false;
+  if (typeof canalRealtime !== "undefined" && canalRealtime) {
+    try {
+      await canalRealtime.send({
+        type: "broadcast",
+        event: "force_app_reload",
+        payload: { token: token, por: usuarioLogueado.usuario }
+      });
+      enviadoRealtime = true;
+    } catch (e) {
+      console.warn("Error enviando broadcast force_app_reload:", e);
+    }
+  }
+
+  if (supabaseClient) {
+    try {
+      await supabaseClient.from("usuarios_permisos").upsert({
+        usuario: "__app_force_reload__",
+        nombre: token,
+        password: "__locked_system_config__",
+        rol: "solicitante",
+        activo: false
+      }, { onConflict: "usuario" });
+    } catch (e) {
+      console.warn("Error guardando token __app_force_reload__ en Supabase:", e);
+    }
+  }
+
+  notificar(
+    "success",
+    "🚀 Actualización Enviada",
+    enviadoRealtime
+      ? "Se notificó a todas las sesiones activas. Tu pantalla también se recargará en 2 segundos..."
+      : "Token de actualización guardado. Tu pantalla se recargará en 2 segundos..."
+  );
+
+  setTimeout(() => {
+    if (typeof recargarPaginaSinCache === "function") {
+      recargarPaginaSinCache(token);
+    } else {
+      window.location.reload();
+    }
+  }, 1800);
 }

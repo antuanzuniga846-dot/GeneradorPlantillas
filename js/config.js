@@ -5,6 +5,116 @@
 const DEFAULT_SUPABASE_URL = "https://bzphaddtpptmbvlyyiap.supabase.co";
 const DEFAULT_SUPABASE_KEY = "sb_publishable_NYRhamOxxWJVWMWnldOLwQ_crtoZPkM";
 
+const APP_VERSION = "3.6";
+const APP_SESSION_START_TS = Date.now();
+const STORAGE_KEY_RELOAD_TOKEN = "appLastReloadToken_v1";
+let _recargaGlobalEnCurso = false;
+
+// Limpiar parámetro temporal ?_u= de la URL tras una actualización forzada
+(function limpiarParametroUpdateURL() {
+  try {
+    if (window.location && window.location.search && window.location.search.includes("_u=")) {
+      const urlObj = new URL(window.location.href);
+      urlObj.searchParams.delete("_u");
+      const limpia = urlObj.pathname + (urlObj.search ? urlObj.search : "") + (urlObj.hash ? urlObj.hash : "");
+      window.history.replaceState(null, "", limpia);
+    }
+  } catch (e) {}
+})();
+
+async function recargarPaginaSinCache(token) {
+  if (_recargaGlobalEnCurso) return;
+  _recargaGlobalEnCurso = true;
+  const tokStr = String(token || Date.now());
+  try { localStorage.setItem(STORAGE_KEY_RELOAD_TOKEN, tokStr); } catch (e) {}
+
+  // Pre-cargar HTML, CSS y JS saltando la caché del navegador
+  try {
+    const recursos = [window.location.pathname || "./"];
+    document.querySelectorAll('link[rel="stylesheet"][href], script[src]').forEach(el => {
+      const u = el.getAttribute("href") || el.getAttribute("src") || "";
+      if (u && !u.startsWith("http") && !u.startsWith("//")) {
+        recursos.push(u.split("?")[0]);
+      }
+    });
+    const promesas = [...new Set(recursos)].map(r =>
+      fetch(r, { cache: "reload" }).catch(() => {})
+    );
+    await Promise.race([
+      Promise.all(promesas),
+      new Promise(res => setTimeout(res, 2200))
+    ]);
+  } catch (e) {}
+
+  try {
+    const urlObj = new URL(window.location.href);
+    urlObj.searchParams.set("_u", tokStr);
+    window.location.replace(urlObj.toString());
+  } catch (e) {
+    window.location.reload();
+  }
+}
+
+function aplicarSenalActualizacionGlobal(token, origen = "realtime") {
+  const tokStr = String(token || "").trim();
+  if (!tokStr) return;
+
+  let ultimoTokenLocal = "";
+  try { ultimoTokenLocal = localStorage.getItem(STORAGE_KEY_RELOAD_TOKEN) || ""; } catch (e) {}
+
+  const tokNum = Number(tokStr);
+  const lastNum = Number(ultimoTokenLocal || 0);
+
+  if (ultimoTokenLocal === tokStr || (!isNaN(tokNum) && !isNaN(lastNum) && lastNum > 0 && tokNum <= lastNum)) {
+    return;
+  }
+
+  // En carga inicial o wakeup: solo recargar si la señal fue emitida DESPUÉS de abrir esta pestaña
+  if (origen === "startup") {
+    if (!isNaN(tokNum) && tokNum <= APP_SESSION_START_TS) {
+      try { localStorage.setItem(STORAGE_KEY_RELOAD_TOKEN, tokStr); } catch (e) {}
+      return;
+    }
+  }
+
+  try { localStorage.setItem(STORAGE_KEY_RELOAD_TOKEN, tokStr); } catch (e) {}
+
+  if (typeof notificar === "function") {
+    notificar("info", "🚀 Actualización del Sistema", "El administrador aplicó una actualización. Recargando en 3 segundos...", true);
+  }
+  setTimeout(() => {
+    recargarPaginaSinCache(tokStr);
+  }, 2500);
+}
+
+async function verificarVersionJsonGitHub() {
+  try {
+    if (!window.location || !/^https?:$/i.test(window.location.protocol)) return;
+    const resp = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
+    if (!resp || !resp.ok) return;
+    const data = await resp.json();
+    const verRemota = String(data?.version || "").trim();
+    if (verRemota && verRemota !== APP_VERSION) {
+      const yaIntentado = sessionStorage.getItem("appReloadAttemptedVer");
+      if (yaIntentado === verRemota) return;
+      try { sessionStorage.setItem("appReloadAttemptedVer", verRemota); } catch (e) {}
+      if (typeof notificar === "function") {
+        notificar("info", "🚀 Nueva Versión Disponible", `Actualizando sistema a v${verRemota} en 3 segundos...`, true);
+      }
+      setTimeout(() => {
+        recargarPaginaSinCache(String(Date.now()));
+      }, 2500);
+    }
+  } catch (e) {}
+}
+
+if (typeof window !== "undefined" && /^https?:$/i.test(window.location?.protocol || "")) {
+  setTimeout(() => verificarVersionJsonGitHub(), 5000);
+  setInterval(() => {
+    if (document.visibilityState === "visible") verificarVersionJsonGitHub();
+  }, 300000);
+}
+
 let supabaseClient = null;
 
 function inicializarSupabase() {
@@ -43,8 +153,8 @@ function inicializarSupabase() {
       suscribirRealtimeSupabase();
       cargarUsuariosDesdeSupabase();
       cargarDatosDesdeSupabase();
-      if (typeof suscribirRealtimeHistorial === "function") suscribirRealtimeHistorial();
-      if (typeof cargarHistorialSupabase === "function") cargarHistorialSupabase();
+      // Historial y su canal Realtime se cargan bajo demanda al abrir la pestaña Historial (ahorra egress)
+
     } catch (e) {
       console.warn("Supabase init error:", e);
       if (dot) dot.className = "db-dot offline";

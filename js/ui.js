@@ -69,6 +69,14 @@ function cambiarVista(vista) {
     if (btnEst) btnEst.classList.add("active");
     if (topTitle) topTitle.textContent = "Métricas & Tabla Dinámica";
     if (topSubtitle) topSubtitle.textContent = "Análisis de rendimiento, distribución de soporte y KPIs";
+    if (!window._statsInicializado) {
+      window._statsInicializado = true;
+      const btnMes = document.getElementById("btnStatsMes");
+      if (typeof setRangoRapidoStats === "function" && btnMes) {
+        setRangoRapidoStats("mes", btnMes);
+        return;
+      }
+    }
     actualizarEstadisticasYTablaDinamica();
   } else if (vista === "historial") {
     if (vGenerador) vGenerador.style.display = "none";
@@ -85,7 +93,8 @@ function cambiarVista(vista) {
     if (topTitle) topTitle.textContent = "Historial de Plantillas";
     if (topSubtitle) topSubtitle.textContent = "Auditoría y registro independiente de trámites (Visto Bueno, No Procede, Rechazos, REC, NC)";
     if (typeof renderizarTablaHistorial === "function") renderizarTablaHistorial();
-    if (typeof cargarHistorialSupabase === "function") cargarHistorialSupabase();
+    if (typeof suscribirRealtimeHistorial === "function") suscribirRealtimeHistorial();
+    if (typeof cargarHistorialSupabase === "function") cargarHistorialSupabase(true, false);
     if (typeof inicializarScrollHistorial === "function") inicializarScrollHistorial();
   }
 }
@@ -529,10 +538,126 @@ function inicializarTema() {
 // ==========================================
 const NOTAS_DEL_PARCHE = [
   {
+    version: "v3.6",
+    fecha: "18/12/2026",
+    titulo: "Optimización de Consumo (Egress) en Supabase & Carga Bajo Demanda",
+    esActual: true,
+    cambios: [
+      {
+        icono: "⚡",
+        texto: "<strong>Sincronización Inteligente al Cambiar de Ventana:</strong> Si Realtime está conectado, volver desde otra ventana ya no vuelve a descargar 50 registros cada vez, evitando miles de consultas redundantes al día."
+      },
+      {
+        icono: "📡",
+        texto: "<strong>Polling Ligero con Realtime Activo:</strong> Se redujo el respaldo automático de 60s a 10 minutos cuando WebSocket Realtime está en línea."
+      },
+      {
+        icono: "📋",
+        texto: "<strong>Carga Bajo Demanda de Historial & Métricas:</strong> El Historial de Plantillas y su canal Realtime ahora cargan únicamente al abrir esa pestaña, con caché de 5 minutos en Métricas y Estadísticas (abriendo por defecto en 'Este Mes')."
+      },
+      {
+        icono: "🎯",
+        texto: "<strong>Consultas Específicas:</strong> Se reemplazaron lecturas completas (<code>*</code>) en Historial, Login y búsqueda de cédulas por columnas exactas y límites acotados."
+      }
+    ]
+  },
+  {
+    version: "v3.5",
+    fecha: "10/12/2026",
+    titulo: "Gestor Dinámico de Categorías con Paleta de Colores & Sincronización Realtime",
+    esActual: false,
+    cambios: [
+      {
+        icono: "🏷️",
+        texto: "<strong>Gestor Visual de Categorías (Solo Editores):</strong> Nuevo botón <code>🏷️ Categorías</code> en la Hoja de Control y en la barra lateral para agregar, editar, reordenar (▲ ▼) o quitar categorías del menú desplegable sin tocar código."
+      },
+      {
+        icono: "🎨",
+        texto: "<strong>Paleta de Colores para Categorías:</strong> Cada categoría permite escoger su color desde una paleta rápida de 14 tonos o un selector libre de color con vista previa de la píldora en vivo."
+      },
+      {
+        icono: "⚡",
+        texto: "<strong>Persistencia Compartida en Tiempo Real:</strong> Los cambios en categorías se guardan en Supabase y se transmiten automáticamente por Realtime al resto de usuarios conectados."
+      }
+    ]
+  },
+  {
+    version: "v3.4",
+    fecha: "03/12/2026",
+    titulo: "División de Carta de Descargo (Con Dispositivo / Sin Dispositivo) en No Procede",
+    esActual: false,
+    cambios: [
+      {
+        icono: "📄",
+        texto: "<strong>Carta de Descargo Con Dispositivo:</strong> Muestra y valida los 4 campos de equipo (fecha de activación, expiración, desactivación y terminal ligado) e incluye el detalle de penalidad por retiro anticipado."
+      },
+      {
+        icono: "📵",
+        texto: "<strong>Carta de Descargo Sin Dispositivo:</strong> Nueva casilla independiente para casos sin cobro de equipo; oculta los campos de fechas/terminal y genera la plantilla limpia solo con montos y condiciones."
+      },
+      {
+        icono: "📋",
+        texto: "<strong>Trazabilidad en Historial:</strong> Diferenciación automática entre <code>Carta de Descargo (Con dispositivo)</code> y <code>Carta de Descargo (Sin dispositivo)</code> en el registro de historial."
+      }
+    ]
+  },
+  {
+    version: "v3.3",
+    fecha: "30/11/2026",
+    titulo: "Gestor de Soporte con Paleta, Edición Completa de Usuarios & Alerta Control de Altas",
+    esActual: false,
+    cambios: [
+      {
+        icono: "🎧",
+        texto: "<strong>Gestor de Soporte y Paleta de Colores:</strong> Nuevo panel para editores que permite agregar o retirar integrantes de Soporte, ajustar su posición (▲ ▼) y asignar cualquier color con paleta rápida y sincronización Realtime."
+      },
+      {
+        icono: "👥",
+        texto: "<strong>Edición Completa de Usuarios y Buscador:</strong> El administrador de usuarios ahora incluye botón <code>✏️ Editar</code> por fila (para modificar @usuario, nombre, contraseña y rol sin crear duplicados) y barra de búsqueda instantánea."
+      },
+      {
+        icono: "🔊",
+        texto: "<strong>Alerta Sonora de 3s para 'Control de Altas':</strong> Al asignar la categoría <em>Control de altas</em> en la Hoja de Control (o recibirla en tiempo real), suena una alerta automática limitada exactamente a 3 segundos."
+      },
+      {
+        icono: "✨",
+        texto: "<strong>Botones Modernos en Modales:</strong> Rediseño de los botones primarios, secundarios y de guardado en ventanas emergentes para modo claro y oscuro."
+      }
+    ]
+  },
+  {
+    version: "v3.2",
+    fecha: "25/11/2026",
+    titulo: "Alertas 'No Procede', Exportación CSV Sin Límites, Seguridad Login & Generador Limpio",
+    esActual: false,
+    cambios: [
+      {
+        icono: "🚫",
+        texto: "<strong>Notificación y Sonido Exclusivo de 'No Procede':</strong> Alerta visual <code>🚫 Limpieza No procede 🚫</code> con sonido exclusivo cuando un caso se marca como No procede o Rechazo en la Hoja de Control."
+      },
+      {
+        icono: "📥",
+        texto: "<strong>Exportador CSV Completo Sin Límite de 1,000:</strong> Descarga paginada automática de todos los registros desde Supabase, con filtros por agrupación o por plantilla específica y selector de cantidad."
+      },
+      {
+        icono: "👈",
+        texto: "<strong>Selección Directa Desde Panel Izquierdo:</strong> Se ocultó el selector desplegable redundante en el Generador dejando el índice lateral de Acceso Rápido con indicador visual de plantilla activa."
+      },
+      {
+        icono: "🔢",
+        texto: "<strong>Orden Actualizado en 'No Procede':</strong> Prioridad de campos ajustada a 1° Facturas Pendientes, 2° Saldo WritteOff y 3° Cero Pagos."
+      },
+      {
+        icono: "🔐",
+        texto: "<strong>Seguridad de Acceso y Cierre de Sesión:</strong> Se eliminaron las pistas de contraseñas y el autorregistro en el inicio de sesión (usuarios creados únicamente por editores/admin) y se añadió acceso visible de Cerrar Sesión."
+      }
+    ]
+  },
+  {
     version: "v3.1",
     fecha: "04/11/2026",
     titulo: "Lanzamiento Oficial Historial de Plantillas, Métricas de Agentes y Control de Límites",
-    esActual: true,
+    esActual: false,
     cambios: [
       {
         icono: "🚀",
