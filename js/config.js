@@ -2,10 +2,10 @@
 // CONFIGURACIÓN GLOBAL, SUPABASE & CONSTANTES
 // ==========================================
 
-const DEFAULT_SUPABASE_URL = "https://bzphaddtpptmbvlyyiap.supabase.co";
-const DEFAULT_SUPABASE_KEY = "sb_publishable_NYRhamOxxWJVWMWnldOLwQ_crtoZPkM";
+const DEFAULT_SUPABASE_URL = "https://pfjtqmccoznpxzrpbhie.supabase.co";
+const DEFAULT_SUPABASE_KEY = "sb_publishable_n4BUvbC65NXm721qJ_4FrA_Idw0yY9s";
 
-const APP_VERSION = "3.6";
+const APP_VERSION = "3.7";
 const APP_SESSION_START_TS = Date.now();
 const STORAGE_KEY_RELOAD_TOKEN = "appLastReloadToken_v1";
 let _recargaGlobalEnCurso = false;
@@ -123,7 +123,7 @@ function inicializarSupabase() {
   try {
     const savedUrl = localStorage.getItem("supabaseUrlBuro");
     const savedKey = localStorage.getItem("supabaseKeyBuro");
-    if (savedUrl && !savedUrl.includes("upxhiylyiebljnpfgmut")) {
+    if (savedUrl && !savedUrl.includes("upxhiylyiebljnpfgmut") && !savedUrl.includes("bzphaddtpptmbvlyyiap")) {
       url = savedUrl;
       key = savedKey || DEFAULT_SUPABASE_KEY;
     } else {
@@ -218,48 +218,63 @@ const STORAGE_KEY_HISTORIAL_PLANTILLAS = "historialPlantillasBuro_v1";
 const STORAGE_KEY_SOPORTE_CONFIG = "configSoporteBuro_v1";
 const STORAGE_KEY_CATEGORIAS_CONFIG = "configCategoriasBuro_v1";
 
-// Base de datos de usuarios local inicial / de respaldo (28 agentes + soporte)
+// Base de datos de usuarios local inicial / de respaldo (52 usuarios oficiales)
 const USUARIOS_INICIALES = [
   // Administradores & Soporte (Editores)
-  { usuario: "admin", nombre: "Administrador", password: "admin123", rol: "editor", activo: true },
-  { usuario: "cristofer.mora", nombre: "Cristofer Mora", password: "mora123", rol: "editor", activo: true },
-  { usuario: "cristofer", nombre: "Cristofer Mora", password: "mora123", rol: "editor", activo: true },
-  { usuario: "maria", nombre: "María", password: "maria123", rol: "editor", activo: true },
-  { usuario: "adriel", nombre: "María", password: "adriel123", rol: "editor", activo: true },
-  { usuario: "fabricio", nombre: "Fabricio", password: "fabricio123", rol: "editor", activo: true },
-  { usuario: "enoc", nombre: "Enoc", password: "enoc123", rol: "editor", activo: true },
-  { usuario: "antuan", nombre: "Antuan", password: "antuan123", rol: "editor", activo: true },
+  { usuario: "cristofer.mora", nombre: "Antuan", password: "Juegos+11", rol: "editor", activo: true },
+  { usuario: "maria.chavarria", nombre: "María", password: "Juegos+11", rol: "editor", activo: true },
+  { usuario: "eliecer.rivera", nombre: "Fabricio", password: "Juegos+11", rol: "editor", activo: true },
+  { usuario: "enoc.herrera", nombre: "Enoc", password: "enoc123", rol: "editor", activo: true },
+  { usuario: "yulixa.ramirez", nombre: "Yulixa", password: "ramirez123", rol: "editor", activo: true },
+  { usuario: "adriel.ariasto", nombre: "Adriel", password: "adriel123", rol: "editor", activo: true },
+  { usuario: "ivania.romeroc", nombre: "Ivania Romero", password: "romero123", rol: "editor", activo: true },
+  { usuario: "alonso.obando", nombre: "Alonso Obando Abarca", password: "Civic.09", rol: "editor", activo: true },
 
-  // Agentes Solicitantes (Contraseña: apellido + 123)
-  { usuario: "susan.badilla", nombre: "Susan Badilla", password: "badilla123", rol: "solicitante", activo: true },
-  { usuario: "kenneth.morera", nombre: "Kenneth Morera", password: "morera123", rol: "solicitante", activo: true },
-  { usuario: "sharon.barquero", nombre: "Sharon Barquero", password: "barquero123", rol: "solicitante", activo: true },
-  { usuario: "isaac.barrera", nombre: "Isaac Barrera", password: "barrera123", rol: "solicitante", activo: true },
-  { usuario: "joselyn.hidalgo", nombre: "Joselyn Hidalgo", password: "hidalgo123", rol: "solicitante", activo: true },
-  { usuario: "maria.chavarria", nombre: "Maria Chavarria", password: "chavarria123", rol: "solicitante", activo: true },
-  { usuario: "andrea.solis", nombre: "Andrea Solis", password: "solis123", rol: "solicitante", activo: true },
-  { usuario: "yesenia.benavides", nombre: "Yesenia Benavides", password: "benavides123", rol: "solicitante", activo: true },
-  { usuario: "michael.barrantes", nombre: "Michael Barrantes", password: "barrantes123", rol: "solicitante", activo: true },
-  { usuario: "farit.barrientos", nombre: "Farit Barrientos", password: "barrientos123", rol: "solicitante", activo: true },
-  { usuario: "alonso.marin", nombre: "Alonso Marin", password: "marin123", rol: "solicitante", activo: true },
-  { usuario: "fabiana.carrion", nombre: "Fabiana Carrion", password: "carrion123", rol: "solicitante", activo: true },
-  { usuario: "diana.obando", nombre: "Diana Obando", password: "obando123", rol: "solicitante", activo: true },
-  { usuario: "maria.camacho", nombre: "Maria Camacho", password: "camacho123", rol: "solicitante", activo: true },
-  { usuario: "joset.varela", nombre: "Joset Varela", password: "varela123", rol: "solicitante", activo: true },
-  { usuario: "jonathan.rodriguez", nombre: "Jonathan Rodriguez", password: "rodriguez123", rol: "solicitante", activo: true },
-  { usuario: "roberto.lopez", nombre: "Roberto Lopez", password: "lopez123", rol: "solicitante", activo: true },
-  { usuario: "laura.zuñiga", nombre: "Laura Zuñiga", password: "zuñiga123", rol: "solicitante", activo: true },
-  { usuario: "david.cordoba", nombre: "David Cordoba", password: "cordoba123", rol: "solicitante", activo: true },
+  // Agentes Solicitantes
   { usuario: "yaslin.carmona", nombre: "Yaslin Carmona", password: "carmona123", rol: "solicitante", activo: true },
-  { usuario: "yulixa.ramirez", nombre: "Yulixa Ramirez", password: "ramirez123", rol: "solicitante", activo: true },
+  { usuario: "laura.zuñiga", nombre: "Laura Zuñiga", password: "zuñiga123", rol: "solicitante", activo: true },
+  { usuario: "olga.rodriguez", nombre: "Olga Rodriguez", password: "rodriguez123", rol: "solicitante", activo: true },
+  { usuario: "ruben.pacheco", nombre: "Rubén Pacheco Mendez", password: "pacheco123", rol: "solicitante", activo: true },
+  { usuario: "farit.barrientos", nombre: "Farit Barrientos", password: "barrientos123", rol: "solicitante", activo: true },
+  { usuario: "anthony.zapata", nombre: "Anthony Zapata", password: "zapata123", rol: "solicitante", activo: true },
+  { usuario: "roberto.lopez", nombre: "Roberto Lopez", password: "lopez123", rol: "solicitante", activo: true },
+  { usuario: "jorge.leon", nombre: "Jorge Leon", password: "Leon123", rol: "solicitante", activo: true },
+  { usuario: "sharon.barquero", nombre: "Sharon Barquero", password: "barquero123", rol: "solicitante", activo: true },
+  { usuario: "diana.obando", nombre: "Diana Obando", password: "obando123", rol: "solicitante", activo: true },
+  { usuario: "yesenia.benavides", nombre: "Yesenia Benavides", password: "benavides123", rol: "solicitante", activo: true },
+  { usuario: "joselyn.hidalgo", nombre: "Joselyn Hidalgo", password: "hidalgo123", rol: "solicitante", activo: true },
   { usuario: "melany.iglesias", nombre: "Melany Iglesias", password: "iglesias123", rol: "solicitante", activo: true },
   { usuario: "jorshan.jimenez", nombre: "Jorshan Jimenez", password: "jimenez123", rol: "solicitante", activo: true },
-  { usuario: "anthony.zapata", nombre: "Anthony Zapata", password: "zapata123", rol: "solicitante", activo: true },
-  { usuario: "olga.rodriguez", nombre: "Olga Rodriguez", password: "rodriguez123", rol: "solicitante", activo: true },
-  { usuario: "jazmin.jimenez", nombre: "Jazmin Jimenez", password: "jimenez123", rol: "solicitante", activo: true },
+  { usuario: "genesis.cambronero", nombre: "Genesis Paniagua Cambronero", password: "cambronero123", rol: "solicitante", activo: true },
   { usuario: "carlos.selva", nombre: "Carlos Selva", password: "selva123", rol: "solicitante", activo: true },
+  { usuario: "david.cordoba", nombre: "David Cordoba", password: "cordoba123", rol: "solicitante", activo: true },
+  { usuario: "nicole.vindas", nombre: "Nicole Valeska Vindas Mayorga", password: "vindas123", rol: "solicitante", activo: true },
   { usuario: "roberto.chacon", nombre: "Roberto Chacon", password: "chacon123", rol: "solicitante", activo: true },
-  { usuario: "luis.marin", nombre: "Luis Marin", password: "marin123", rol: "solicitante", activo: true }
+  { usuario: "iker.reyes", nombre: "Iker Reyes Calderon", password: "reyes123", rol: "solicitante", activo: true },
+  { usuario: "alonso.marin", nombre: "Alonso Marin", password: "marin123", rol: "solicitante", activo: true },
+  { usuario: "fabiana.carrion", nombre: "Fabiana Carrion", password: "carrion123", rol: "solicitante", activo: true },
+  { usuario: "michael.barrantes", nombre: "Michael Barrantes", password: "barrantes123", rol: "solicitante", activo: true },
+  { usuario: "maria.camacho", nombre: "Maria Camacho", password: "camacho123", rol: "solicitante", activo: true },
+  { usuario: "david.retana", nombre: "David Retana", password: "retana123", rol: "solicitante", activo: true },
+  { usuario: "isaac.barrera", nombre: "Isaac Barrera", password: "barrera123", rol: "solicitante", activo: true },
+  { usuario: "joset.varela", nombre: "Joset Varela", password: "varela123", rol: "solicitante", activo: true },
+  { usuario: "luis.marin", nombre: "Luis Marin", password: "marin123", rol: "solicitante", activo: true },
+  { usuario: "jonathan.rodriguez", nombre: "Jonathan Rodriguez", password: "rodriguez123", rol: "solicitante", activo: true },
+  { usuario: "susan.badilla", nombre: "Susan Badilla", password: "badilla123", rol: "solicitante", activo: true },
+  { usuario: "jazmin.jimenez", nombre: "Jazmin Jimenez", password: "jimenez123", rol: "solicitante", activo: true },
+  { usuario: "reichel.irigaray", nombre: "Reichel Irigaray Abarca", password: "irigaray123", rol: "solicitante", activo: true },
+  { usuario: "kenneth.morera", nombre: "Kenneth Morera", password: "morera123", rol: "solicitante", activo: true },
+  { usuario: "joseph.cantillo", nombre: "Joseph Cantillo Barrantes", password: "cantillo123", rol: "solicitante", activo: true },
+  { usuario: "andrea.solis", nombre: "Andrea Solis", password: "solis123", rol: "solicitante", activo: true },
+  { usuario: "maria.happer", nombre: "María Fernanda Happer Díaz", password: "Happer123", rol: "solicitante", activo: true },
+  { usuario: "ninfa.gutierrez", nombre: "Ninfa Gutierrez", password: "Gutierrez123", rol: "solicitante", activo: true },
+  { usuario: "amairanny.murillo", nombre: "Amairanny Murillo Hernandez", password: "murillo123", rol: "solicitante", activo: true },
+  { usuario: "diana.jimenez", nombre: "Diana Jimenez Fernandez", password: "jimenez123", rol: "solicitante", activo: true },
+  { usuario: "harold.obando", nombre: "Harold Obando", password: "obando123", rol: "solicitante", activo: true },
+  { usuario: "rene.miranda", nombre: "Rene Miranda", password: "miranda123", rol: "solicitante", activo: true },
+  { usuario: "naomy.castellon", nombre: "Naomy Castellón", password: "Castellon123", rol: "solicitante", activo: true },
+  { usuario: "karina.mora", nombre: "Karina Mora", password: "mora123", rol: "solicitante", activo: true },
+  { usuario: "sara.blandon", nombre: "Sara Blandon", password: "blandon", rol: "solicitante", activo: true }
 ];
 
 // ==========================================

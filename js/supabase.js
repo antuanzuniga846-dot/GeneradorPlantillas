@@ -7,8 +7,8 @@
       ? window.supabase.createClient
       : (window.supabaseLib?.createClient || null);
 
-    const SUPABASE_URL = "https://bzphaddtpptmbvlyyiap.supabase.co";
-    const SUPABASE_KEY = "sb_publishable_NYRhamOxxWJVWMWnldOLwQ_crtoZPkM";
+    const SUPABASE_URL = "https://pfjtqmccoznpxzrpbhie.supabase.co";
+    const SUPABASE_KEY = "sb_publishable_n4BUvbC65NXm721qJ_4FrA_Idw0yY9s";
 
     const supabaseClient = createClientFn ? createClientFn(SUPABASE_URL, SUPABASE_KEY, {
       auth: {
