@@ -189,6 +189,8 @@ document.addEventListener("click", function (e) {
 // INICIALIZACIÓN GENERAL AL CARGAR
 // ==========================================
 document.addEventListener("DOMContentLoaded", function () {
+  const chkFav = document.getElementById("toggleFavoritos");
+  if (chkFav) chkFav.checked = false;
   actualizarLista();
   renderIndice();
   inicializarTema();

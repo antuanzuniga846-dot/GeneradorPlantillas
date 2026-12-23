@@ -54,6 +54,7 @@ function mapearRegistroLimpieza(item, anteriorLocal = null) {
   return {
     id: item.id,
     marcaTemporal: normalizarFechaMarcaTemporal(item.marca_temporal),
+    createdAt: item.created_at || (anteriorLocal ? anteriorLocal.createdAt : "") || "",
     monto: item.monto,
     agente: item.agente,
     cedula: item.cedula,
@@ -782,6 +783,35 @@ async function toggleTomarCedula(rowId) {
 // SUBIDA DE LIMPIEZAS Y GENERACIÓN UNIFICADA
 // ==========================================
 
+function obtenerTimestampLimpieza(reg) {
+  if (!reg) return 0;
+  const iso = reg.createdAt || reg.created_at;
+  if (iso) {
+    const t = Date.parse(iso);
+    if (!isNaN(t)) return t;
+  }
+  const mt = String(reg.marcaTemporal || reg.marca_temporal || "").trim();
+  if (mt && mt !== "-") {
+    const partes = mt.split(/\s+/);
+    const f = (partes[0] || "").split("/");
+    if (f.length === 3) {
+      const h = (partes[1] || "00:00:00").split(":");
+      const d = new Date(
+        parseInt(f[2], 10),
+        parseInt(f[1], 10) - 1,
+        parseInt(f[0], 10),
+        parseInt(h[0] || 0, 10),
+        parseInt(h[1] || 0, 10),
+        parseInt(h[2] || 0, 10)
+      );
+      if (!isNaN(d.getTime())) return d.getTime();
+    }
+    const t2 = Date.parse(mt);
+    if (!isNaN(t2)) return t2;
+  }
+  return 0;
+}
+
 // Consulta de duplicados directa contra la base de datos completa de Supabase
 function esRegistroControlAltas(reg) {
   if (!reg) return false;
@@ -789,6 +819,27 @@ function esRegistroControlAltas(reg) {
   const mot = String(reg.motivo || "").trim().toLowerCase();
   return cat === "control de altas" || cat.includes("control de altas") || mot.includes("control de altas");
 }
+
+function construirResultadoCedulaOrdenado(matchesRaw) {
+  const ordenados = [...matchesRaw].sort((a, b) => obtenerTimestampLimpieza(b) - obtenerTimestampLimpieza(a));
+  const principal = { ...ordenados[0] };
+  principal.todosMatches = ordenados;
+
+  // La categoría previa siempre corresponde al registro más reciente que tenga categoría asignada
+  const ultimoConCat = ordenados.find(r => String(r.categoria || "").trim() !== "");
+  if (ultimoConCat) {
+    principal.ultimaCategoria = ultimoConCat.categoria;
+    principal.ultimoRegistroConCategoria = ultimoConCat;
+    if (!principal.categoria) {
+      principal.categoria = ultimoConCat.categoria;
+      if (!principal.motivo && ultimoConCat.motivo) principal.motivo = ultimoConCat.motivo;
+      if (!principal.soporte && ultimoConCat.soporte) principal.soporte = ultimoConCat.soporte;
+    }
+  }
+  principal.esUltimoControlAltas = Boolean(ultimoConCat && esRegistroControlAltas(ultimoConCat));
+  return principal;
+}
+
 async function buscarCedulaExistente(cedulaRaw) {
   const cedula = String(cedulaRaw || '').trim();
   if (!cedula) return null;
@@ -817,11 +868,7 @@ async function buscarCedulaExistente(cedulaRaw) {
   // 1. Revisar primero en la memoria local (0ms si ya está cargada)
   const localMatches = listaLimpiezas.filter(coincideRegistro);
   if (localMatches.length > 0) {
-    const matchCA = localMatches.find(esRegistroControlAltas);
-    const principal = matchCA || localMatches[0];
-    principal.todosMatches = localMatches;
-    if (matchCA) principal.matchControlAltas = matchCA;
-    return principal;
+    return construirResultadoCedulaOrdenado(localMatches);
   }
 
   // 2. Si no está en memoria local (ej. días anteriores no cargados en la hoja),
@@ -858,11 +905,6 @@ async function buscarCedulaExistente(cedulaRaw) {
           const matchesDB = data.filter(coincideRegistro);
           if (matchesDB.length > 0) {
             const mapeados = matchesDB.map(m => mapearRegistroLimpieza(m));
-            const matchCA = mapeados.find(esRegistroControlAltas);
-            const principal = matchCA || mapeados[0];
-            principal.todosMatches = mapeados;
-            if (matchCA) principal.matchControlAltas = matchCA;
-
             // Conservar en memoria para que no tenga que volver a consultar
             mapeados.forEach(m => {
               if (!listaLimpiezas.some(x => x.id === m.id)) {
@@ -870,7 +912,7 @@ async function buscarCedulaExistente(cedulaRaw) {
               }
             });
             guardarLimpiezasLocalmente();
-            return principal;
+            return construirResultadoCedulaOrdenado(mapeados);
           }
         }
       }
@@ -1156,12 +1198,18 @@ async function generarYProcesarPlantilla() {
     const cedulaExistente = !esReversion ? await buscarCedulaExistente(cedula) : null;
 
     if (cedulaExistente) {
-      // Determinar si el registro existente o alguno de sus matches previos es Control de altas
+      // Solo mostrar alerta de Control de Altas si la última categoría asignada (la más reciente) es Control de altas
       const todosLosMatches = Array.isArray(cedulaExistente.todosMatches) && cedulaExistente.todosMatches.length > 0
         ? cedulaExistente.todosMatches
         : [cedulaExistente];
 
-      const matchCA = cedulaExistente.matchControlAltas || todosLosMatches.find(esRegistroControlAltas);
+      const ultimoRegConCat = cedulaExistente.ultimoRegistroConCategoria || cedulaExistente;
+      const esUltimoControlAltas = Boolean(
+        cedulaExistente.esUltimoControlAltas !== undefined
+          ? cedulaExistente.esUltimoControlAltas
+          : esRegistroControlAltas(ultimoRegConCat)
+      );
+      const matchCA = esUltimoControlAltas ? ultimoRegConCat : null;
 
       if (matchCA) {
         // Extraer todos los documentos encontrados en los registros coincidentes
@@ -1228,26 +1276,34 @@ async function generarYProcesarPlantilla() {
           return;
         }
       }
-      let detalleAviso = `⚠️ La cédula ${cedula} ya se encuentra registrada en la hoja de cálculo.`;
+      const catMostrada = cedulaExistente.ultimaCategoria || cedulaExistente.categoria || "";
+      const catMostradaLower = String(catMostrada).trim().toLowerCase();
+      const esPreviaNoProcede = catMostradaLower.includes("no procede") || catMostradaLower.includes("rechazo");
+      const claseCat = (typeof obtenerClaseCategoria === "function") ? obtenerClaseCategoria(catMostrada) : "";
+      const estiloCat = (typeof obtenerEstiloInlineCategoria === "function") ? obtenerEstiloInlineCategoria(catMostrada) : "";
+
+      let detalleAviso = `⚠️ La cédula ${cedula} ya se encuentra registrada en la hoja de control.`;
       if (cedulaExistente.marcaTemporal) detalleAviso += `\n⏱️ Fecha: ${cedulaExistente.marcaTemporal}`;
       if (cedulaExistente.agente) detalleAviso += `\n👤 Solicitada por: ${cedulaExistente.agente}`;
       if (cedulaExistente.soporte) detalleAviso += `\n🎧 Atendida por: ${cedulaExistente.soporte}`;
-      if (cedulaExistente.categoria) detalleAviso += `\n🏷️ Categoría: ${cedulaExistente.categoria}`;
+      if (catMostrada) detalleAviso += `\n🏷️ Categoría previa: ${catMostrada}`;
+      if (cedulaExistente.motivo) detalleAviso += `\n📝 Motivo: ${cedulaExistente.motivo}`;
       detalleAviso += `\n\n¿Deseas generar la plantilla pero SIN subirla a la hoja de limpiezas?`;
 
-      let detalleHtml = `La cédula <strong>${typeof escapeHTML === 'function' ? escapeHTML(cedula) : cedula}</strong> ya se encuentra registrada en la hoja de cálculo.<br>`;
+      let detalleHtml = `La cédula <strong>${typeof escapeHTML === 'function' ? escapeHTML(cedula) : cedula}</strong> ya se encuentra registrada en la hoja de control.<br>`;
       if (cedulaExistente.marcaTemporal) detalleHtml += `<br>⏱️ <strong>Fecha:</strong> ${cedulaExistente.marcaTemporal}`;
       if (cedulaExistente.agente) detalleHtml += `<br>👤 <strong>Solicitada por:</strong> ${cedulaExistente.agente}`;
       if (cedulaExistente.soporte) detalleHtml += `<br>🎧 <strong>Atendida por:</strong> ${cedulaExistente.soporte}`;
-      if (cedulaExistente.categoria) detalleHtml += `<br>🏷️ <strong>Categoría:</strong> ${cedulaExistente.categoria}`;
+      if (catMostrada) detalleHtml += `<br>🏷️ <strong>Categoría previa:</strong> <span class="sheet-pill-btn ${claseCat}" style="display: inline-flex; min-width: auto; padding: 2px 10px; font-size: 0.78rem; margin-left: 4px; cursor: default; ${estiloCat}">${typeof escapeHTML === 'function' ? escapeHTML(catMostrada) : catMostrada}</span>`;
+      if (cedulaExistente.motivo) detalleHtml += `<br>📝 <strong>Motivo:</strong> ${typeof escapeHTML === 'function' ? escapeHTML(cedulaExistente.motivo) : cedulaExistente.motivo}`;
       detalleHtml += `<br><br>¿Deseas generar la plantilla pero <strong>SIN subirla</strong> a la hoja de limpiezas?`;
 
       const deseaGenerar = (typeof mostrarModalConfirmacion === "function")
         ? await mostrarModalConfirmacion({
-            tipo: "warning",
-            icono: "&#9888;&#65039;",
-            titulo: "Cédula ya registrada",
-            subtitulo: "Advertencia de trámite duplicado",
+            tipo: esPreviaNoProcede ? "danger" : "warning",
+            icono: esPreviaNoProcede ? "🚫" : "&#9888;&#65039;",
+            titulo: esPreviaNoProcede ? "Cédula registrada (No procede)" : "Cédula ya registrada",
+            subtitulo: "Último resultado registrado en la hoja",
             mensaje: detalleHtml,
             textoConfirmar: "Generar plantilla",
             textoCancelar: "Cancelar"

@@ -256,10 +256,15 @@ function verificarCedulaEnLimpiezas(cedulaVal) {
   if (cLimpia.length < 5) return;
   if (ultimasCedulasNotificadas.has(cLimpia)) return;
 
-  const encontrada = listaLimpiezas.find(r => {
+  const coincidencias = listaLimpiezas.filter(r => {
     const rCedula = String(r.cedula || '').trim().replace(/[-\s]/g, '');
-    return rCedula === cLimpia && r.categoria;
+    return rCedula === cLimpia && String(r.categoria || '').trim() !== '';
   });
+
+  if (coincidencias.length > 0 && typeof obtenerTimestampLimpieza === "function") {
+    coincidencias.sort((a, b) => obtenerTimestampLimpieza(b) - obtenerTimestampLimpieza(a));
+  }
+  const encontrada = coincidencias[0] || null;
 
   if (encontrada) {
     ultimasCedulasNotificadas.add(cLimpia);
