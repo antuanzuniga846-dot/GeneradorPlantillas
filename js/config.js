@@ -5,7 +5,7 @@
 const DEFAULT_SUPABASE_URL = "https://pfjtqmccoznpxzrpbhie.supabase.co";
 const DEFAULT_SUPABASE_KEY = "sb_publishable_n4BUvbC65NXm721qJ_4FrA_Idw0yY9s";
 
-const APP_VERSION = "3.7";
+const APP_VERSION = "3.8";
 const APP_SESSION_START_TS = Date.now();
 const STORAGE_KEY_RELOAD_TOKEN = "appLastReloadToken_v1";
 let _recargaGlobalEnCurso = false;

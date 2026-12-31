@@ -418,19 +418,227 @@ function inicializarOpacidadCampos() {
   ajustarOpacidadCampos(opacidadGuardada);
 }
 
-function manejarSubidaFondo(event) {
+const BG_IDB_NAME = "GeneradorPlantillasBgDB";
+const BG_IDB_STORE = "wallpapers";
+const BG_IDB_KEY = "custom_bg_media";
+const BG_MAX_ANIMATED_BYTES = 100 * 1024 * 1024;
+let currentBgObjectUrl = null;
+let bgVisibilityListenerBound = false;
+
+function liberarBgObjectUrlAnterior() {
+  if (currentBgObjectUrl) {
+    try {
+      URL.revokeObjectURL(currentBgObjectUrl);
+    } catch (_) {}
+    currentBgObjectUrl = null;
+  }
+}
+
+function abrirFondoIndexedDB() {
+  return new Promise((resolve, reject) => {
+    if (!window.indexedDB) {
+      reject(new Error("IndexedDB no disponible en este navegador."));
+      return;
+    }
+    const req = indexedDB.open(BG_IDB_NAME, 1);
+    req.onupgradeneeded = (e) => {
+      const db = e.target.result;
+      if (!db.objectStoreNames.contains(BG_IDB_STORE)) {
+        db.createObjectStore(BG_IDB_STORE);
+      }
+    };
+    req.onsuccess = (e) => resolve(e.target.result);
+    req.onerror = () => reject(req.error || new Error("No se pudo abrir IndexedDB."));
+  });
+}
+
+async function guardarFondoEnIndexedDB(blob, mimeType, kind) {
+  const db = await abrirFondoIndexedDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(BG_IDB_STORE, "readwrite");
+    const store = tx.objectStore(BG_IDB_STORE);
+    store.put({ blob, mimeType, kind, updatedAt: Date.now() }, BG_IDB_KEY);
+    tx.oncomplete = () => {
+      db.close();
+      resolve();
+    };
+    tx.onerror = () => {
+      db.close();
+      reject(tx.error || new Error("Error guardando fondo en IndexedDB."));
+    };
+  });
+}
+
+async function obtenerFondoDeIndexedDB() {
+  const db = await abrirFondoIndexedDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(BG_IDB_STORE, "readonly");
+    const store = tx.objectStore(BG_IDB_STORE);
+    const req = store.get(BG_IDB_KEY);
+    req.onsuccess = () => {
+      db.close();
+      resolve(req.result || null);
+    };
+    req.onerror = () => {
+      db.close();
+      reject(req.error || new Error("Error leyendo fondo de IndexedDB."));
+    };
+  });
+}
+
+async function borrarFondoDeIndexedDB() {
+  try {
+    const db = await abrirFondoIndexedDB();
+    await new Promise((resolve) => {
+      const tx = db.transaction(BG_IDB_STORE, "readwrite");
+      tx.objectStore(BG_IDB_STORE).delete(BG_IDB_KEY);
+      tx.oncomplete = () => {
+        db.close();
+        resolve();
+      };
+      tx.onerror = () => {
+        db.close();
+        resolve();
+      };
+    });
+  } catch (err) {
+    console.warn("No se pudo limpiar IndexedDB:", err);
+  }
+}
+
+function actualizarControlesFondoUI(oscuridad) {
+  const removeBtn = document.getElementById("removeBgBtn");
+  const adjustWrap = document.getElementById("bgAdjustWrap");
+  const slider = document.getElementById("bgDarknessSlider");
+  const valText = document.getElementById("bgDarknessVal");
+
+  if (removeBtn) removeBtn.style.display = "block";
+  if (adjustWrap) adjustWrap.style.display = "block";
+  if (slider) slider.value = oscuridad;
+  if (valText) valText.textContent = `${oscuridad}%`;
+}
+
+function asegurarListenerVisibilidadFondo() {
+  if (bgVisibilityListenerBound) return;
+  bgVisibilityListenerBound = true;
+  document.addEventListener("visibilitychange", () => {
+    const video = document.getElementById("customBgVideo");
+    if (!video || !document.body.classList.contains("has-custom-video")) return;
+    if (document.hidden) {
+      video.pause();
+    } else if (video.getAttribute("src")) {
+      video.play().catch(() => {});
+    }
+  });
+}
+
+function detenerVideoFondoDOM() {
+  const wrap = document.getElementById("customBgVideoWrap");
+  const video = document.getElementById("customBgVideo");
+  if (video) {
+    video.onerror = null;
+    video.pause();
+    video.removeAttribute("src");
+    video.load();
+  }
+  if (wrap) wrap.style.display = "none";
+  document.body.classList.remove("has-custom-video");
+}
+
+function aplicarFondoVideoEnDOM(videoUrl, oscuridad = "40") {
+  const oscuridadDecimal = (parseInt(oscuridad, 10) / 100).toFixed(2);
+  const wrap = document.getElementById("customBgVideoWrap");
+  const video = document.getElementById("customBgVideo");
+  if (!wrap || !video) return;
+
+  document.body.classList.remove("has-custom-bg");
+  document.documentElement.style.removeProperty("--custom-bg-url");
+  document.documentElement.style.setProperty("--bg-darkness", oscuridadDecimal);
+
+  video.muted = true;
+  video.loop = true;
+  video.playsInline = true;
+  video.onerror = () => {
+    notificar("error", "Video Incompatible", "Tu navegador no pudo reproducir este formato. Usa MP4 (H.264), WebM o GIF.");
+    quitarFondoPersonalizado();
+  };
+  video.src = videoUrl;
+  wrap.style.display = "block";
+  document.body.classList.add("has-custom-video");
+  asegurarListenerVisibilidadFondo();
+
+  if (!document.hidden) {
+    video.play().catch(() => {});
+  }
+
+  actualizarControlesFondoUI(oscuridad);
+}
+
+function esArchivoVideoFondo(file) {
+  const nombre = (file.name || "").toLowerCase();
+  return file.type.startsWith("video/") || /\.(mp4|webm|mov|m4v)$/i.test(nombre);
+}
+
+function esImagenAnimadaFondo(file) {
+  const nombre = (file.name || "").toLowerCase();
+  return (
+    file.type === "image/gif" ||
+    file.type === "image/webp" ||
+    /\.(gif|webp)$/i.test(nombre)
+  );
+}
+
+async function manejarSubidaFondo(event) {
   const file = event.target.files[0];
+  event.target.value = "";
   if (!file) return;
 
-  if (!file.type.startsWith("image/")) {
-    notificar("error", "Archivo Inválido", "Por favor selecciona un archivo de imagen válido (JPG, PNG, WebP).");
+  const esVideo = esArchivoVideoFondo(file);
+  const esImagen = file.type.startsWith("image/") || /\.(jpg|jpeg|png|gif|webp|bmp)$/i.test(file.name || "");
+
+  if (!esVideo && !esImagen) {
+    notificar("error", "Archivo Inválido", "Selecciona una imagen (JPG, PNG, GIF, WebP) o un video (MP4, WebM, MOV).");
     return;
   }
 
+  const oscuridad = localStorage.getItem("customBgDarknessBuro") || "40";
+
+  // Videos y GIF/WebP animados se almacenan directamente en IndexedDB sin re-codificar a JPEG
+  if (esVideo || esImagenAnimadaFondo(file)) {
+    if (file.size > BG_MAX_ANIMATED_BYTES) {
+      notificar("warning", "Archivo Demasiado Pesado", "El fondo animado supera los 100 MB. Usa un clip o GIF más liviano para mantener el rendimiento.");
+      return;
+    }
+
+    liberarBgObjectUrlAnterior();
+    const objectUrl = URL.createObjectURL(file);
+    currentBgObjectUrl = objectUrl;
+
+    try {
+      const kind = esVideo ? "video" : "animated-image";
+      await guardarFondoEnIndexedDB(file, file.type || (esVideo ? "video/mp4" : "image/gif"), kind);
+      localStorage.removeItem("customBgImageBuro");
+      localStorage.setItem("customBgTipoBuro", "indexeddb");
+    } catch (err) {
+      console.error("Error guardando fondo animado en IndexedDB:", err);
+      notificar("warning", "Aviso de Almacenamiento", "El fondo animado se aplicó en esta sesión, pero el navegador bloqueó el guardado permanente.");
+    }
+
+    if (esVideo) {
+      aplicarFondoVideoEnDOM(objectUrl, oscuridad);
+      notificar("success", "Video de Fondo Aplicado", "Fondo animado en video configurado. Se pausa automáticamente al cambiar de pestaña.");
+    } else {
+      aplicarFondoEnDOM(objectUrl, oscuridad);
+      notificar("success", "Fondo Animado Aplicado", "Imagen / GIF animado establecido correctamente.");
+    }
+    return;
+  }
+
+  // Imágenes estáticas (JPG, PNG, etc.): optimizar resolución y mantener compatibilidad con localStorage
   const reader = new FileReader();
   reader.onload = function(e) {
     const img = new Image();
-    img.onload = function() {
+    img.onload = async function() {
       const canvas = document.createElement("canvas");
       let width = img.width;
       let height = img.height;
@@ -452,38 +660,33 @@ function manejarSubidaFondo(event) {
       ctx.drawImage(img, 0, 0, width, height);
 
       const dataUrlOptimizado = canvas.toDataURL("image/jpeg", 0.85);
+      liberarBgObjectUrlAnterior();
+      await borrarFondoDeIndexedDB();
+      localStorage.removeItem("customBgTipoBuro");
 
       try {
         localStorage.setItem("customBgImageBuro", dataUrlOptimizado);
-        const oscuridad = localStorage.getItem("customBgDarknessBuro") || "40";
         aplicarFondoEnDOM(dataUrlOptimizado, oscuridad);
         notificar("success", "Fondo Aplicado", "Imagen de fondo establecida correctamente.");
       } catch (err) {
         console.error("Error guardando imagen:", err);
+        aplicarFondoEnDOM(dataUrlOptimizado, oscuridad);
         notificar("warning", "Aviso de Almacenamiento", "La imagen se aplicó en pantalla pero es muy pesada para guardarse permanentemente.");
       }
     };
     img.src = e.target.result;
   };
   reader.readAsDataURL(file);
-  event.target.value = "";
 }
 
 function aplicarFondoEnDOM(dataUrl, oscuridad = "40") {
+  detenerVideoFondoDOM();
   const oscuridadDecimal = (parseInt(oscuridad, 10) / 100).toFixed(2);
   document.documentElement.style.setProperty("--custom-bg-url", `url("${dataUrl}")`);
   document.documentElement.style.setProperty("--bg-darkness", oscuridadDecimal);
   document.body.classList.add("has-custom-bg");
 
-  const removeBtn = document.getElementById("removeBgBtn");
-  const adjustWrap = document.getElementById("bgAdjustWrap");
-  const slider = document.getElementById("bgDarknessSlider");
-  const valText = document.getElementById("bgDarknessVal");
-
-  if (removeBtn) removeBtn.style.display = "block";
-  if (adjustWrap) adjustWrap.style.display = "block";
-  if (slider) slider.value = oscuridad;
-  if (valText) valText.textContent = `${oscuridad}%`;
+  actualizarControlesFondoUI(oscuridad);
 }
 
 function ajustarOscuridadFondo(valor) {
@@ -495,9 +698,14 @@ function ajustarOscuridadFondo(valor) {
   if (valText) valText.textContent = `${valor}%`;
 }
 
-function quitarFondoPersonalizado() {
+async function quitarFondoPersonalizado() {
   localStorage.removeItem("customBgImageBuro");
+  localStorage.removeItem("customBgTipoBuro");
   localStorage.removeItem("customBgDarknessBuro");
+
+  liberarBgObjectUrlAnterior();
+  detenerVideoFondoDOM();
+  await borrarFondoDeIndexedDB();
 
   document.body.classList.remove("has-custom-bg");
   document.documentElement.style.removeProperty("--custom-bg-url");
@@ -509,12 +717,32 @@ function quitarFondoPersonalizado() {
   if (removeBtn) removeBtn.style.display = "none";
   if (adjustWrap) adjustWrap.style.display = "none";
 
-  notificar("info", "Fondo Restaurado", "Se quitó la imagen de fondo personalizada.");
+  notificar("info", "Fondo Restaurado", "Se quitó el fondo personalizado.");
 }
 
-function inicializarFondoPersonalizado() {
+async function inicializarFondoPersonalizado() {
+  const tipoGuardado = localStorage.getItem("customBgTipoBuro");
   const bgGuardado = localStorage.getItem("customBgImageBuro");
   const oscuridadGuardada = localStorage.getItem("customBgDarknessBuro") || "15";
+
+  if (tipoGuardado === "indexeddb") {
+    try {
+      const registro = await obtenerFondoDeIndexedDB();
+      if (registro && registro.blob) {
+        liberarBgObjectUrlAnterior();
+        const objectUrl = URL.createObjectURL(registro.blob);
+        currentBgObjectUrl = objectUrl;
+        if (registro.kind === "video") {
+          aplicarFondoVideoEnDOM(objectUrl, oscuridadGuardada);
+        } else {
+          aplicarFondoEnDOM(objectUrl, oscuridadGuardada);
+        }
+        return;
+      }
+    } catch (err) {
+      console.warn("Error cargando fondo animado de IndexedDB:", err);
+    }
+  }
 
   if (bgGuardado) {
     aplicarFondoEnDOM(bgGuardado, oscuridadGuardada);
@@ -538,10 +766,54 @@ function inicializarTema() {
 // ==========================================
 const NOTAS_DEL_PARCHE = [
   {
+    version: "v3.8",
+    fecha: "31/12/2026",
+    titulo: "Fondos Animados (Video MP4/WebM, GIF y WebP) & Pausa Inteligente",
+    esActual: true,
+    cambios: [
+      {
+        icono: "🎬",
+        texto: "<strong>Wallpapers Animados:</strong> El menú <em>Personalizar</em> ahora permite subir videos en bucle (<code>MP4</code>, <code>WebM</code>) e imágenes animadas (<code>GIF</code>, <code>WebP</code>) sin congelar la animación."
+      },
+      {
+        icono: "💾",
+        texto: "<strong>Almacenamiento en IndexedDB:</strong> Los fondos pesados se guardan localmente en IndexedDB del navegador (sin usar Supabase ni llenar los 5 MB de LocalStorage)."
+      },
+      {
+        icono: "🔋",
+        texto: "<strong>Ahorro de Recursos y Oscuridad:</strong> El video se pausa automáticamente cuando cambias de pestaña y mantiene compatible el deslizador de oscuridad."
+      }
+    ]
+  },
+  {
+    version: "v3.7",
+    fecha: "21/12/2026",
+    titulo: "Migración a Nueva Base de Datos, Categoría Previa Más Reciente & Filtro Favoritos",
+    esActual: false,
+    cambios: [
+      {
+        icono: "🗄️",
+        texto: "<strong>Nueva Instancia Supabase:</strong> Conexión migrada y verificada con el respaldo completo de historial, hoja de control y lista oficial de usuarios."
+      },
+      {
+        icono: "🏷️",
+        texto: "<strong>Categoría Previa Más Reciente:</strong> Al validar una cédula duplicada, siempre se prioriza y muestra la última categoría asignada cronológicamente."
+      },
+      {
+        icono: "⭐",
+        texto: "<strong>Acceso Rápido Completo al Iniciar:</strong> El filtro <em>Mostrar solo favoritos</em> inicia desmarcado al cargar la página para mostrar todas las plantillas por defecto."
+      },
+      {
+        icono: "🚀",
+        texto: "<strong>Actualización Global Exclusiva:</strong> Botón <code>Actualizar Todos</code> reservado únicamente para <code>@cristofer.mora</code>."
+      }
+    ]
+  },
+  {
     version: "v3.6",
     fecha: "18/12/2026",
     titulo: "Optimización de Consumo (Egress) en Supabase & Carga Bajo Demanda",
-    esActual: true,
+    esActual: false,
     cambios: [
       {
         icono: "⚡",

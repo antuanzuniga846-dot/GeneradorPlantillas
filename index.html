@@ -15,7 +15,7 @@
   <script src="js/libs/chart.js"></script>
 
   <!-- Estilos CSS Modulares -->
-  <link rel="stylesheet" href="css/styles.css?v=3.7">
+  <link rel="stylesheet" href="css/styles.css?v=3.8">
 
   <!-- Estilos prioritarios para Píldoras de Soporte -->
   <style>
@@ -48,6 +48,11 @@
   </style>
 </head>
 <body>
+  <!-- Capa de Fondo Animado (Video MP4/WebM) -->
+  <div id="customBgVideoWrap" class="custom-bg-video-wrap" style="display: none;">
+    <video id="customBgVideo" autoplay loop muted playsinline preload="auto"></video>
+    <div class="custom-bg-video-overlay"></div>
+  </div>
 
   <!-- Notificaciones Flotantes Persistentes -->
   <div id="toastContainer"></div>
@@ -175,9 +180,10 @@
       </div>
 
       <h4 style="margin-top: 14px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,0.15);">🖼️ Fondo personalizado</h4>
-      <input type="file" id="bgImageInput" accept="image/*" style="display:none;" onchange="manejarSubidaFondo(event)">
+      <input type="file" id="bgImageInput" accept="image/*,video/mp4,video/webm,video/quicktime,.gif,.webp,.mp4,.webm,.mov" style="display:none;" onchange="manejarSubidaFondo(event)">
       
-      <button type="button" class="btn-fondo" onclick="document.getElementById('bgImageInput').click()">📁 Subir imagen</button>
+      <button type="button" class="btn-fondo" onclick="document.getElementById('bgImageInput').click()">📁 Subir imagen / video / GIF</button>
+      <div style="font-size: 0.7rem; color: var(--text-muted); margin-top: 4px; text-align: center;">Soporta JPG, PNG, GIF, WebP, MP4 y WebM</div>
       <button type="button" class="btn-fondo btn-fondo-quitar" id="removeBgBtn" onclick="quitarFondoPersonalizado()" style="display:none;">🗑️ Quitar fondo</button>
 
       <div id="bgAdjustWrap" style="margin-top: 10px; display: none;">
@@ -1251,14 +1257,14 @@
   <audio id="audioControlAltas" src="audio/control_altas.mp3" preload="auto"></audio>
 
   <!-- Módulos JavaScript Separados -->
-  <script src="js/config.js?v=3.7"></script>
-  <script src="js/notifications.js?v=3.7"></script>
-  <script src="js/auth.js?v=3.7"></script>
-  <script src="js/limpiezas.js?v=3.7"></script>
-  <script src="js/estadisticas.js?v=3.7"></script>
-  <script src="js/plantillas.js?v=3.7"></script>
-  <script src="js/historial_plantillas.js?v=3.7"></script>
-  <script src="js/ui.js?v=3.7"></script>
-  <script src="js/app.js?v=3.7"></script>
+  <script src="js/config.js?v=3.8"></script>
+  <script src="js/notifications.js?v=3.8"></script>
+  <script src="js/auth.js?v=3.8"></script>
+  <script src="js/limpiezas.js?v=3.8"></script>
+  <script src="js/estadisticas.js?v=3.8"></script>
+  <script src="js/plantillas.js?v=3.8"></script>
+  <script src="js/historial_plantillas.js?v=3.8"></script>
+  <script src="js/ui.js?v=3.8"></script>
+  <script src="js/app.js?v=3.8"></script>
 </body>
 </html>
