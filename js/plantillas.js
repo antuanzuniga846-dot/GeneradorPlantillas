@@ -507,25 +507,32 @@ function generarPlantilla() {
   const montoFacturasPendientesLS = document.getElementById('montoFacturasPendientesLS')?.value.trim() || "";
   const montoWritteOffLS = document.getElementById('montoWritteOffLS')?.value.trim() || "";
   const montoCeroPagosLS = document.getElementById('montoCeroPagosLS')?.value.trim() || "";
+  const esIncubadoraLS = document.getElementById("chkIncubadoraLS")?.checked || false;
   const tiposLS = [
     { etiqueta: "Facturas Pendientes", monto: montoFacturasPendientesLS },
-    { etiqueta: "Cero Pagos", monto: montoCeroPagosLS },
+    { etiqueta: esIncubadoraLS ? "Cero Pagos Incubadora" : "Cero Pagos", monto: montoCeroPagosLS },
     { etiqueta: "Writte Off", monto: montoWritteOffLS }
   ].filter(t => t.monto);
   const totalLS = formatMonto(tiposLS.map(t => t.monto).join("+"));
   const montoCondonar = totalLS;
   let vigenciaLS = "";
-  if (montoFacturasPendientesLS) {
+  if (montoFacturasPendientesLS && !esIncubadoraLS) {
     vigenciaLS = "\n\n⚠️ Importante: La condonación tendrá una vigencia de 5 días naturales. Si la contratación no se completa dentro de este plazo, la deuda será reversada automáticamente.";
     if (montoWritteOffLS || montoCeroPagosLS) vigenciaLS += " Aplica únicamente para el monto de Facturas Pendientes.";
   }
-  const desgloseLS = tiposLS.length
-    ? "\nConcepto: " + tiposLS.map(t => `${t.etiqueta} ₡${formatMonto(t.monto)}`).join(", ")
-    : "";
+  const desgloseLS = (esIncubadoraLS && !montoCeroPagosLS && totalLS)
+    ? `\nConcepto: Cero Pagos Incubadora ₡${totalLS}`
+    : (tiposLS.length
+      ? "\nConcepto: " + tiposLS.map(t => `${t.etiqueta} ₡${formatMonto(t.monto)}`).join(", ")
+      : "");
 
   let base = plantillas[plantillaKey] || "";
   let montoFinal = formatMonto(monto);
   let desglose = "";
+
+  if (plantillaKey === "LIMPIEZA DE SALDOS" && esIncubadoraLS) {
+    base = "Fecha:{fecha}\nHora:{hora}\n\nCONDONACIÓN APROBADA ✅\n\nCliente: {nombre}\nIdentificación: {cedula}\nMonto a condonar: ₡{montoCondonar}{desgloseLS}\n\n⚠️ Importante: La condonación tendrá una vigencia de 7 días naturales. Si la contratación no se completa dentro de este plazo, la deuda será reversada.\n\n¡Nos encantó atenderte el día de hoy!\nSu número de gestión es: {gestion}\nAnte cualquier duda o inconveniente puedes comunicarte a los siguientes medios:\n📱 WhatsApp: 7002 4600\n¡Qué pases un excelente día!.";
+  }
 
   if (plantillaKey === "NO PROCEDE") {
     base = construirNoProcede(obtenerNoProcedeDatos());
@@ -567,6 +574,7 @@ function copiarTexto() {
   if (document.getElementById("chkReversionLS")) document.getElementById("chkReversionLS").checked = false;
   if (document.getElementById("chkRecLS")) document.getElementById("chkRecLS").checked = false;
   if (document.getElementById("chkNullLS")) document.getElementById("chkNullLS").checked = false;
+  if (document.getElementById("chkIncubadoraLS")) document.getElementById("chkIncubadoraLS").checked = false;
 
   NP_MONTOS.forEach(m => {
     const el = document.getElementById("npMonto_" + m.clave);
@@ -791,9 +799,11 @@ async function recuperarUltimaGestionAgente() {
   const esRev = ultima.rawReversion || condStr.includes("Reversión") || condStr.includes("Reversion");
   const esR = ultima.rawRec || condStr.includes("REC") || String(ultima.plantilla || "").includes("REC");
   const esN = ultima.rawNull || condStr.includes("NULL");
+  const esInc = ultima.rawIncubadora || condStr.toLowerCase().includes("incubadora");
   if (document.getElementById("chkReversionLS")) document.getElementById("chkReversionLS").checked = Boolean(esRev);
   if (document.getElementById("chkRecLS")) document.getElementById("chkRecLS").checked = Boolean(esR);
   if (document.getElementById("chkNullLS")) document.getElementById("chkNullLS").checked = Boolean(esN);
+  if (document.getElementById("chkIncubadoraLS")) document.getElementById("chkIncubadoraLS").checked = Boolean(esInc);
 
 
 

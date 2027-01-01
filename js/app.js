@@ -48,10 +48,11 @@ document.querySelectorAll('.monto-input').forEach(el => {
 
 // Limpieza de estados de error en inputs
 
-// Exclusividad mutua para casillas de Limpieza de Saldos (ReversiÃ³n, REC, NULL)
+// Exclusividad mutua para casillas de Limpieza de Saldos (Reversión, REC, NULL)
 const chkReversionLS = document.getElementById("chkReversionLS");
 const chkRecLS = document.getElementById("chkRecLS");
 const chkNullLS = document.getElementById("chkNullLS");
+const chkIncubadoraLS = document.getElementById("chkIncubadoraLS");
 
 [chkReversionLS, chkRecLS, chkNullLS].forEach(chk => {
   if (chk) {
@@ -60,10 +61,18 @@ const chkNullLS = document.getElementById("chkNullLS");
         if (this !== chkReversionLS && chkReversionLS) chkReversionLS.checked = false;
         if (this !== chkRecLS && chkRecLS) chkRecLS.checked = false;
         if (this !== chkNullLS && chkNullLS) chkNullLS.checked = false;
+        if (this === chkNullLS && chkIncubadoraLS) chkIncubadoraLS.checked = false;
       }
     });
   }
 });
+
+if (chkIncubadoraLS) {
+  chkIncubadoraLS.addEventListener("change", function () {
+    if (this.checked && chkNullLS) chkNullLS.checked = false;
+    marcarErrorGrupo("grupoSaldosLS", "saldosLSError", false);
+  });
+}
 
 ["montoFacturasPendientesLS", "montoWritteOffLS", "montoCeroPagosLS"].forEach(id => {
   const el = document.getElementById(id);

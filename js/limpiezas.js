@@ -984,7 +984,8 @@ async function subirLimpiezaDesdePlantilla(opciones = {}) {
   if (montoCP) terminosMonto.push(montoCP);
   if (montoWO) terminosMonto.push(montoWO);
   const montoTexto = terminosMonto.length > 0 ? terminosMonto.join("+") : (document.getElementById("monto")?.value.trim() || "0.00");
-  const tieneCeroPagos = !!montoCP;
+  const esIncubadora = document.getElementById("chkIncubadoraLS")?.checked || false;
+  const tieneCeroPagos = !!montoCP || esIncubadora;
 
   const agenteActual = usuarioLogueado.usuario || usuarioLogueado.nombre;
 
@@ -1059,9 +1060,10 @@ function extraerDatosParaHistorial(seleccion, esRec, esReversion, esNull) {
     const mWO = document.getElementById('montoWritteOffLS')?.value.trim() || "";
     const mFP = document.getElementById('montoFacturasPendientesLS')?.value.trim() || "";
     const mCP = document.getElementById('montoCeroPagosLS')?.value.trim() || "";
+    const esIncubadora = document.getElementById("chkIncubadoraLS")?.checked || false;
     let terminos = [];
     if (mFP) terminos.push(`FP: ₡${formatMonto(mFP)}`);
-    if (mCP) terminos.push(`CP: ₡${formatMonto(mCP)}`);
+    if (mCP) terminos.push(`${esIncubadora ? "CP Incubadora" : "CP"}: ₡${formatMonto(mCP)}`);
     if (mWO) terminos.push(`WO: ₡${formatMonto(mWO)}`);
     const totalLimpieza = formatMonto([mFP, mCP, mWO].filter(Boolean).join("+"));
     montoVal = terminos.length ? `₡${totalLimpieza} (${terminos.join(", ")})` : "-";
@@ -1071,10 +1073,13 @@ function extraerDatosParaHistorial(seleccion, esRec, esReversion, esNull) {
       condicionesVal = "NULL (No se puede realizar limpieza)";
     } else if (esRec) {
       plantillaNombre = "LIMPIEZA REC";
-      condicionesVal = "Condonación REC";
+      condicionesVal = esIncubadora ? "Condonación REC (Cero Pagos Incubadora)" : "Condonación REC";
     } else if (esReversion) {
       plantillaNombre = "LIMPIEZA";
-      condicionesVal = "Reversión";
+      condicionesVal = esIncubadora ? "Reversión (Cero Pagos Incubadora)" : "Reversión";
+    } else if (esIncubadora) {
+      plantillaNombre = "LIMPIEZA";
+      condicionesVal = "Cero Pagos Incubadora";
     } else {
       plantillaNombre = "LIMPIEZA";
       condicionesVal = "Condonación";
@@ -1126,7 +1131,8 @@ function extraerDatosParaHistorial(seleccion, esRec, esReversion, esNull) {
     rawWO: (seleccion === "LIMPIEZA DE SALDOS") ? (document.getElementById('montoWritteOffLS')?.value.trim() || "") : "",
     rawRec: Boolean(esRec),
     rawReversion: Boolean(esReversion),
-    rawNull: Boolean(esNull)
+    rawNull: Boolean(esNull),
+    rawIncubadora: document.getElementById("chkIncubadoraLS")?.checked || false
   };
 
   try {
@@ -1190,9 +1196,10 @@ async function generarYProcesarPlantilla() {
   const esReversion = document.getElementById("chkReversionLS")?.checked || false;
   const esRec = document.getElementById("chkRecLS")?.checked || false;
   const esNull = document.getElementById("chkNullLS")?.checked || false;
+  const esIncubadora = document.getElementById("chkIncubadoraLS")?.checked || false;
   const cedula = document.getElementById("cedula")?.value.trim() || "";
 
-  const tieneSaldoFPoCP = (seleccion === "LIMPIEZA DE SALDOS") && !esRec && !esNull && (montoFP !== "" || montoCP !== "");
+  const tieneSaldoFPoCP = (seleccion === "LIMPIEZA DE SALDOS") && !esRec && !esNull && (montoFP !== "" || montoCP !== "" || esIncubadora);
 
   if (tieneSaldoFPoCP) {
     const cedulaExistente = !esReversion ? await buscarCedulaExistente(cedula) : null;
@@ -1316,7 +1323,9 @@ async function generarYProcesarPlantilla() {
 
       // Capturar datos ANTES de que copiarTexto() limpie los campos
       const datosHist = extraerDatosParaHistorial(seleccion, esRec, esReversion, esNull);
-      datosHist.condiciones = "Condonación";
+      if (!datosHist.condiciones || datosHist.condiciones === "-") {
+        datosHist.condiciones = "Condonación";
+      }
 
       if (generarPlantilla()) {
         if (typeof guardarEnHistorialPlantillas === "function") {
